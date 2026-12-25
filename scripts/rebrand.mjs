@@ -206,11 +206,10 @@ const PROTECTED_TOKENS = [
 ];
 
 /**
- * 通用子串保护：匹配“影策”时跳过前字为摄/电/投/缩/合/倒/背/剪/光/幻/录/踪或后字为划/略的词组；
- * 其中“合”细化为 (?<!结)合，避免误拦“结合影策”这类动宾搭配，同时继续保护“合影策/合影策划”。
+ * 通用子串保护：匹配“影策”时仅跳过前字为摄/电（摄影、电影）或后字为划/略的词组（如影策略、影策划、合影策划）。
  */
-const SAFE_YINGCE_PATTERN = /(?<![摄电投缩倒背剪光幻录踪]|(?<!结)合)影策(?![划略])/g;
-const SUSPICIOUS_CHUANGYOU_PATTERN = /(?:[摄电投缩倒背剪光幻录踪]|(?<!结)合)创优|创优[划略]/g;
+const SAFE_YINGCE_PATTERN = /(?<![摄电])影策(?![划略])/g;
+const SUSPICIOUS_CHUANGYOU_PATTERN = /[摄电]创优|创优[划略]/g;
 
 function parseArgs(argv) {
     const options = { dryRun: false, check: false, selfTest: false, root: DEFAULT_ROOT };
@@ -265,6 +264,31 @@ function findSuspiciousChuangyou(content) {
     return [...content.matchAll(SUSPICIOUS_CHUANGYOU_PATTERN)].map((match) => match[0]);
 }
 
+function findSkippedProtectedYingce(content) {
+    const results = [];
+    const lines = content.split(/\r?\n/);
+    for (let index = 0; index < lines.length; index++) {
+        const line = lines[index];
+        if (!line.includes("影策")) continue;
+        let masked = line;
+        for (const [token] of PROTECTED_TOKENS) {
+            masked = masked.replaceAll(token, "\uE000".repeat(token.length));
+        }
+        const afterSafeReplace = masked.replace(SAFE_YINGCE_PATTERN, "创优");
+        const matchIdx = afterSafeReplace.indexOf("影策");
+        if (matchIdx === -1) continue;
+        const trimmed = line.trim();
+        let context = trimmed;
+        if (trimmed.length > 100) {
+            const start = Math.max(0, matchIdx - 30);
+            const end = Math.min(line.length, matchIdx + 50);
+            context = `${start > 0 ? "..." : ""}${line.slice(start, end).trim()}${end < line.length ? "..." : ""}`;
+        }
+        results.push({ line: index + 1, context });
+    }
+    return results;
+}
+
 function transformFile(relPath, content, enableChineseBrand) {
     let next = content;
     if (enableChineseBrand) {
@@ -280,14 +304,18 @@ function transformFile(relPath, content, enableChineseBrand) {
 }
 
 function runSelfTests() {
+    assert.equal(replaceChineseBrand("适合影策采用"), "适合创优采用");
+    assert.equal(replaceChineseBrand("登录影策账号"), "登录创优账号");
+    assert.equal(replaceChineseBrand("结合影策"), "结合创优");
+    assert.equal(replaceChineseBrand("配合影策使用"), "配合创优使用");
+    assert.equal(replaceChineseBrand("符合影策规范"), "符合创优规范");
+    assert.equal(replaceChineseBrand("整合影策"), "整合创优");
     assert.equal(replaceChineseBrand("摄影策略"), "摄影策略");
     assert.equal(replaceChineseBrand("摄红手印略"), "摄影策略");
     assert.equal(replaceChineseBrand("电影策划"), "电影策划");
     assert.equal(replaceChineseBrand("影策略"), "影策略");
     assert.equal(replaceChineseBrand("影策划"), "影策划");
     assert.equal(replaceChineseBrand("合影策划"), "合影策划");
-    assert.equal(replaceChineseBrand("合影策"), "合影策");
-    assert.equal(replaceChineseBrand("结合影策"), "结合创优");
     assert.equal(replaceChineseBrand("影策短剧制作工作流/demo"), "影策短剧制作工作流/demo");
     assert.equal(replaceChineseBrand("影策中转"), "影策中转");
     assert.equal(replaceChineseBrand("影策"), "创优");
@@ -319,18 +347,21 @@ function runSelfTests() {
         }
     };
 
-    for (const badToken of ["电创优", "合创优", "创优划", "创优略"]) {
+    for (const badToken of ["摄创优", "电创优", "创优划", "创优略"]) {
         const res = runCheckWithFiles({ "backend/builtin/test.md": `包含疑似词组：${badToken}` });
         assert.equal(res.status, 1, `期望 --check 检出 ${badToken} 并返回退出码 1`);
         assert.match(res.stderr, new RegExp(badToken));
     }
 
     const okRes = runCheckWithFiles({
-        "backend/builtin/test.md": "结合创优当前协议；摄影策略、电影策划、影策略、合影策划、创优",
+        "backend/builtin/test.md": "适合创优采用；符合创优规范；登录创优账号；结合创优；摄影策略、电影策划、影策略、影策划、合影策划、影策短剧制作工作流/demo、影策中转、创优",
+        "backend/builtin/protected-only.md": "摄影策略、影策短剧制作工作流/demo、影策中转",
         "web/src/pages/welcome/index.tsx": welcomeIndexExpected,
         "web/src/pages/welcome/contributors-card.tsx": contributorsExpected,
     });
-    assert.equal(okRes.status, 0, `期望合法文案通过 --check：${okRes.stderr}`);
+    assert.equal(okRes.status, 0, `期望合法文案与跳过保护词均通过 --check：${okRes.stderr}`);
+    assert.match(okRes.stdout, /backend\/builtin\/test\.md:1/);
+    assert.ok(!okRes.stdout.includes("protected-only.md"), "PROTECTED_TOKENS 不应出现在跳过保护词列表");
 
     const staleUrlRes = runCheckWithFiles({
         "web/src/pages/welcome/index.tsx": welcomeIndexInput,
@@ -360,6 +391,7 @@ function main() {
 
     const changedFiles = [];
     const suspiciousFiles = [];
+    const skippedProtected = [];
     const missingFiles = [];
 
     for (const relPath of sortedTargets) {
@@ -381,6 +413,9 @@ function main() {
             if (suspicious.length > 0) {
                 suspiciousFiles.push({ file: relPath, matches: [...new Set(suspicious)] });
             }
+            for (const entry of findSkippedProtectedYingce(original)) {
+                skippedProtected.push({ file: relPath, ...entry });
+            }
         }
     }
 
@@ -389,6 +424,12 @@ function main() {
     }
 
     if (options.check) {
+        if (skippedProtected.length > 0) {
+            console.log(`[rebrand] 以下 ${skippedProtected.length} 处受控文件中的“影策”因保护规则被跳过（仅供人工确认，不计为失败）：`);
+            for (const entry of skippedProtected) {
+                console.log(`  - ${entry.file}:${entry.line}  ${entry.context}`);
+            }
+        }
         if (changedFiles.length > 0 || suspiciousFiles.length > 0) {
             if (changedFiles.length > 0) {
                 console.error(`[rebrand] 检查未通过：以下 ${changedFiles.length} 个文件仍包含待替换品牌标识：`);

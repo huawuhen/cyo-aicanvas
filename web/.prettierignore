@@ -12,3 +12,4 @@ bun.lock
 *.gif
 *.webp
 *.svg
+src/styles/globals-[1-7].css
