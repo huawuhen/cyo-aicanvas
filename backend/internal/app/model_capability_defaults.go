@@ -241,6 +241,8 @@ func DefaultModelCapabilityConfigForModel(protocol string, modelName string) *Mo
 	case model.ChannelInterfaceGeminiVeo:
 		video.Duration = VideoDurationConfig{Selection: "enum", Values: []int{4, 6, 8}, Default: 6}
 		video.Resolutions = []string{"720p", "1080p"}
+	case model.ChannelInterfaceType("seedance-videos-compatible"):
+		video.Operations = append(video.Operations, "reference_to_video")
 	case model.ChannelInterfaceType("wenew-h3-video"):
 		video.Operations = append(video.Operations, "reference_to_video")
 		video.References.MaxImages = 9

@@ -317,7 +317,7 @@ export type CanvasNodeMetadata = {
               provider: "jimeng";
               projectId: string;
               nodeId: string;
-              /** 即梦侧的素材 ID。画布保存会把名为 resourceId 的字段当作影策资源校验，不能沿用那个名字。 */
+              /** 即梦侧的素材 ID。画布保存会把名为 resourceId 的字段当作红手印资源校验，不能沿用那个名字。 */
               mediaResourceId?: string;
               batchId: string;
               sourceType?: string;
@@ -370,7 +370,7 @@ export type CanvasNodeMetadata = {
     videoDraftMode?: boolean;
     /** 样片到成片的节点级流程状态。 */
     videoDraftStage?: "draft_generating" | "draft_ready" | "final_generating" | "final_ready";
-    /** 影策样片任务 ID，用于后续生成成片。 */
+    /** 红手印样片任务 ID，用于后续生成成片。 */
     videoDraftSourceTaskId?: string;
     videoDraftResolution?: string;
     /** 正式版升级失败时保留样片并提示用户重试。 */

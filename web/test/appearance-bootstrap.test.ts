@@ -6,8 +6,8 @@ import { moduleGroupSource } from "./helpers/module-group-source";
 test("initial HTML exposes crawlable default metadata before the public appearance is resolved", async () => {
     const [html, mainSource] = await Promise.all([Bun.file(new URL("../index.html", import.meta.url)).text(), Bun.file(new URL("../src/main.tsx", import.meta.url)).text()]);
 
-    expect(html).toContain("<title>影策</title>");
-    expect(html).toContain('<meta name="description" content="影策，面向 AI 影视与短剧创作的工作台。" />');
+    expect(html).toContain("<title>红手印</title>");
+    expect(html).toContain('<meta name="description" content="红手印，面向 AI 影视与短剧创作的工作台。" />');
     expect(html).toContain('<meta name="robots" content="index,follow" />');
     expect(html).toContain('<link rel="canonical" href="/" vite-ignore />');
     expect(html).toContain('<link rel="sitemap" type="application/xml" href="/sitemap.xml" />');
@@ -128,7 +128,7 @@ test("object storage can adopt the configured English brand identifier without r
 test("appearance management exposes a server-side reset to the built-in Yingce brand", async () => {
     const [pageSource, apiSource] = await Promise.all([Promise.resolve(moduleGroupSource("pages/admin/settings/appearance-settings-page.tsx")), Bun.file(new URL("../src/services/api/appearance.ts", import.meta.url)).text()]);
 
-    expect(pageSource).toContain("恢复影策默认");
+    expect(pageSource).toContain("恢复红手印默认");
     expect(pageSource).toContain("resetAdminAppearance()");
     expect(pageSource).toContain("已上传文件仍保留在存储资源中");
     expect(apiSource).toContain('http.delete<{ setting: AdminAppearance }>("/admin/settings/appearance")');

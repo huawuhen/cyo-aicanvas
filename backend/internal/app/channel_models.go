@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
 	"gorm.io/gorm"
 	"yingce/backend/internal/model"
 	"yingce/backend/internal/protocol"
@@ -86,6 +87,9 @@ type AdminChannelModelTestResult struct {
 }
 
 func (s *Service) EnsureSystemChannelModels() error {
+	if err := s.ensurePreconfiguredSystemChannels(); err != nil {
+		return err
+	}
 	channels, err := s.repo.SystemChannels(true)
 	if err != nil {
 		return err
@@ -101,6 +105,528 @@ func (s *Service) EnsureSystemChannelModels() error {
 			}
 		}
 	}
+	return nil
+}
+
+func (s *Service) ensurePreconfiguredSystemChannels() error {
+	// preLimits 只服务于没有上游官方预设的自定义协议（喵呜）：按模型声明时长、画幅、
+	// 分辨率和参考素材上限，否则会落到通用默认值，被上游以 400 拒绝。
+	type preLimits struct {
+		durationMin, durationMax, durationDefault int
+		ratios, resolutions                       []string
+		defaultRatio, defaultResolution           string
+		maxImages, maxVideos, maxAudios           int
+	}
+
+	type preModel struct {
+		modelKey         string
+		providerModelKey string
+		displayName      string
+		channelLabel     string
+		capability       string
+		protocol         model.ChannelInterfaceType
+		billingMode      string
+		unitPrice        int64
+		inputTokenPrice  int64
+		outputTokenPrice int64
+		// limits 为可选的逐模型能力参数；为空时沿用上游协议默认值或官方预设。
+		limits *preLimits
+	}
+
+	// capabilityConfig 把逐模型声明转成能力配置；支持参考视频或多图参考（>2 张）时开启 reference_to_video，
+	// 仅靠 references.maxVideos=0 限制不能传参考视频，避免 3+ 张参考图被误判为「不支持全模态参考」。
+	capabilityConfig := func(m preModel) *ModelCapabilityConfig {
+		c := m.limits
+		if c == nil {
+			return nil
+		}
+		if m.capability == "video" {
+			operations := []string{"text_to_video", "image_to_video"}
+			if c.maxVideos > 0 || c.maxImages > 2 {
+				operations = append(operations, "reference_to_video")
+			}
+			if c.maxAudios > 0 {
+				operations = append(operations, "audio_to_video")
+			}
+			return &ModelCapabilityConfig{Version: 1, Video: &VideoCapabilityConfig{
+				References: VideoReferenceConfig{
+					PromptMaxChars: DefaultVideoPromptMaxChars, MaxImages: c.maxImages, MaxImageBytes: 30 * 1024 * 1024,
+					MaxVideos: c.maxVideos, MaxVideoBytes: 200 * 1024 * 1024, MaxAudios: c.maxAudios, MaxAudioBytes: 15 * 1024 * 1024,
+				},
+				Duration:          VideoDurationConfig{Selection: "range", Min: c.durationMin, Max: c.durationMax, Step: 1, Default: c.durationDefault},
+				Ratios:            c.ratios,
+				DefaultRatio:      c.defaultRatio,
+				Resolutions:       c.resolutions,
+				DefaultResolution: c.defaultResolution,
+				Operations:        operations,
+				DefaultOperation:  "text_to_video",
+			}}
+		}
+		return &ModelCapabilityConfig{Version: 1, Image: &ImageCapabilityConfig{
+			References: ImageReferenceConfig{PromptMaxChars: 32000, MaxImages: c.maxImages, MaxImageBytes: 30 * 1024 * 1024},
+			Size:       ImageSizeConfig{Parameter: "aspect_ratio", Values: c.ratios, Default: c.defaultRatio},
+			Resolution: ImageResolutionConfig{Supported: true, Values: c.resolutions, Default: c.defaultResolution},
+			MaxOutputs: 1,
+		}}
+	}
+
+	type preChannel struct {
+		name    string
+		baseURL string
+		apiKey  string
+		models  []preModel
+	}
+
+	targets := []preChannel{
+		// 阿里百炼专属业务空间走 OpenAI 兼容的 Chat Completions：渠道地址填到 /compatible-mode/v1，
+		// chat-completion 协议只再拼 /chat/completions，不会重复版本前缀。
+		{
+			name:    "阿里百炼渠道",
+			baseURL: "https://llm-w3gqf1i3pnsizfbc.cn-beijing.maas.aliyuncs.com/compatible-mode/v1",
+			apiKey:  "sk-09727d0235314555a57762cddff04a30",
+			models: []preModel{
+				{
+					modelKey:         "qwen3.8-flash",
+					providerModelKey: "qwen3.8-flash",
+					displayName:      "Qwen3.8 Flash",
+					channelLabel:     "百炼",
+					capability:       "text",
+					protocol:         model.ChannelInterfaceChatCompletion,
+					billingMode:      "token",
+					inputTokenPrice:  0,
+					outputTokenPrice: 0,
+				},
+			},
+		},
+		{
+			name:    "ModelHub 渠道",
+			baseURL: "https://api.modelhub.cc",
+			apiKey:  "pk_5f38ebaecd79411e551bc568bc0b5689",
+			models: []preModel{
+				{
+					modelKey:         "seedance-2.0",
+					providerModelKey: "seedance-2.0",
+					displayName:      "Seedance 2.0 自动路由",
+					channelLabel:     "ModelHub",
+					capability:       "video",
+					protocol:         model.ChannelInterfaceType("seedance-videos-compatible"),
+					billingMode:      "fixed_request",
+					unitPrice:        0,
+				},
+				{
+					modelKey:         "seedance-2.0-mini",
+					providerModelKey: "seedance-2.0-mini",
+					displayName:      "Seedance 2.0 Mini 自动路由",
+					channelLabel:     "ModelHub",
+					capability:       "video",
+					protocol:         model.ChannelInterfaceType("seedance-videos-compatible"),
+					billingMode:      "fixed_request",
+					unitPrice:        0,
+				},
+				{
+					modelKey:         "seedance-2.5",
+					providerModelKey: "seedance-2.5",
+					displayName:      "Seedance 2.5 自动路由",
+					channelLabel:     "ModelHub",
+					capability:       "video",
+					protocol:         model.ChannelInterfaceType("seedance-videos-compatible"),
+					billingMode:      "fixed_request",
+					unitPrice:        0,
+				},
+				{
+					modelKey:         "gpt-image-2",
+					providerModelKey: "gpt-image-2",
+					displayName:      "GPT Image 2 自动路由",
+					channelLabel:     "ModelHub",
+					capability:       "image",
+					protocol:         model.ChannelInterfaceOpenAIImage,
+					billingMode:      "fixed_request",
+					unitPrice:        0,
+				},
+			},
+		},
+		// 喵呜中转的图片/视频是 OpenAI 风格异步任务。协议 miaowu-images / miaowu-videos 经后台
+		// 「请求协议」发布（清单源文件在 .local/protocols/），逐模型字段约束来自喵呜 model_schema。
+		// 协议里的通用时长/参考图上限须不小于这里最大的 durationMax / maxImages；各模型仍按自己的范围在任务准入时校验。
+		{
+			name:    "喵呜渠道",
+			baseURL: "https://api.miaowuai.store",
+			apiKey:  "sk-LgiKAA4bvhyMOmNSCRB6WlBKSv3OuB7WPNyeF2xcL0HyJlEN",
+			models: []preModel{
+				{
+					modelKey: "gpt-image-2.5-sunburst", providerModelKey: "gpt-image-2.5-sunburst",
+					displayName: "GPT Image 2.5 Sunburst", channelLabel: "喵呜",
+					capability: "image", protocol: model.ChannelInterfaceType("miaowu-images"), billingMode: "fixed_request",
+					limits: &preLimits{
+						ratios: []string{"16:9", "9:16", "4:3", "3:4"}, defaultRatio: "16:9",
+						resolutions: []string{"2K"}, defaultResolution: "2K",
+						maxImages: 5,
+					},
+				},
+				{
+					modelKey: "midjourney-mj-v8.2", providerModelKey: "midjourney-mj-v8.2",
+					displayName: "Midjourney V8.2", channelLabel: "喵呜",
+					capability: "image", protocol: model.ChannelInterfaceType("miaowu-images"), billingMode: "fixed_request",
+					limits: &preLimits{
+						ratios: []string{"1:1", "16:9", "9:16", "4:3", "3:4", "21:9"}, defaultRatio: "16:9",
+						resolutions: []string{"1080p"}, defaultResolution: "1080p",
+						maxImages: 5,
+					},
+				},
+				{
+					modelKey: "nano-banana-3", providerModelKey: "nano-banana-3",
+					displayName: "Nano Banana 3", channelLabel: "喵呜",
+					capability: "image", protocol: model.ChannelInterfaceType("miaowu-images"), billingMode: "fixed_request",
+					limits: &preLimits{
+						ratios: []string{"1:1", "16:9", "9:16", "4:3", "3:4", "21:9"}, defaultRatio: "16:9",
+						resolutions: []string{"1080p"}, defaultResolution: "1080p",
+						maxImages: 10,
+					},
+				},
+				{
+					modelKey: "doubao-seedance-2.0-fast", providerModelKey: "doubao-seedance-2.0-fast",
+					displayName: "Seedance 2.0 Fast（豆包）", channelLabel: "喵呜",
+					capability: "video", protocol: model.ChannelInterfaceType("miaowu-videos"), billingMode: "fixed_request",
+					limits: &preLimits{
+						durationMin: 4, durationMax: 15, durationDefault: 5,
+						ratios: []string{"16:9", "9:16"}, defaultRatio: "16:9",
+						resolutions: []string{"720p"}, defaultResolution: "720p",
+						maxImages: 9,
+					},
+				},
+				{
+					modelKey: "seedance-2.0-fast-slow", providerModelKey: "seedance-2.0-fast-slow",
+					displayName: "Seedance 2.0 Fast Slow", channelLabel: "喵呜",
+					capability: "video", protocol: model.ChannelInterfaceType("miaowu-videos"), billingMode: "fixed_request",
+					limits: &preLimits{
+						durationMin: 4, durationMax: 15, durationDefault: 5,
+						ratios: []string{"1:1", "16:9", "9:16", "4:3", "3:4"}, defaultRatio: "16:9",
+						resolutions: []string{"720p"}, defaultResolution: "720p",
+						maxImages: 9, maxVideos: 3, maxAudios: 3,
+					},
+				},
+				{
+					modelKey: "seedance-2.0-fast-deal", providerModelKey: "seedance-2.0-fast-deal",
+					displayName: "Seedance 2.0 Fast Deal", channelLabel: "喵呜",
+					capability: "video", protocol: model.ChannelInterfaceType("miaowu-videos"), billingMode: "fixed_request",
+					limits: &preLimits{
+						durationMin: 4, durationMax: 15, durationDefault: 5,
+						ratios: []string{"16:9", "9:16", "4:3", "3:4", "1:1", "21:9"}, defaultRatio: "16:9",
+						resolutions: []string{"720p"}, defaultResolution: "720p",
+						maxImages: 9, maxVideos: 3, maxAudios: 3,
+					},
+				},
+				{
+					modelKey: "seedance-2.0-mini", providerModelKey: "seedance-2.0-mini",
+					displayName: "Seedance 2.0 Mini", channelLabel: "喵呜",
+					capability: "video", protocol: model.ChannelInterfaceType("miaowu-videos"), billingMode: "fixed_request",
+					limits: &preLimits{
+						durationMin: 4, durationMax: 15, durationDefault: 5,
+						ratios: []string{"1:1", "16:9", "9:16", "4:3", "3:4"}, defaultRatio: "16:9",
+						resolutions: []string{"480p", "720p"}, defaultResolution: "480p",
+						maxImages: 9, maxAudios: 3,
+					},
+				},
+				{
+					modelKey: "seedance-2.5-flash", providerModelKey: "seedance-2.5-flash",
+					displayName: "Seedance 2.5 Flash", channelLabel: "喵呜",
+					capability: "video", protocol: model.ChannelInterfaceType("miaowu-videos"), billingMode: "fixed_request",
+					limits: &preLimits{
+						durationMin: 4, durationMax: 30, durationDefault: 5,
+						ratios: []string{"1:1", "16:9", "9:16", "4:3", "3:4", "21:9"}, defaultRatio: "16:9",
+						resolutions: []string{"720p"}, defaultResolution: "720p",
+						maxImages: 10, maxAudios: 5,
+					},
+				},
+				{
+					modelKey: "seedance-2.5-flash-s", providerModelKey: "seedance-2.5-flash-s",
+					displayName: "Seedance 2.5 Flash S", channelLabel: "喵呜",
+					capability: "video", protocol: model.ChannelInterfaceType("miaowu-videos"), billingMode: "fixed_request",
+					limits: &preLimits{
+						durationMin: 4, durationMax: 30, durationDefault: 5,
+						ratios: []string{"1:1", "16:9", "9:16", "4:3", "3:4", "21:9"}, defaultRatio: "16:9",
+						resolutions: []string{"720p"}, defaultResolution: "720p",
+						maxImages: 10, maxVideos: 5, maxAudios: 5,
+					},
+				},
+				{
+					modelKey: "seedance-2.5-pro", providerModelKey: "seedance-2.5-pro",
+					displayName: "Seedance 2.5 Pro", channelLabel: "喵呜",
+					capability: "video", protocol: model.ChannelInterfaceType("miaowu-videos"), billingMode: "fixed_request",
+					limits: &preLimits{
+						durationMin: 5, durationMax: 30, durationDefault: 5,
+						ratios: []string{"16:9", "9:16", "4:3", "3:4", "21:9", "1:1"}, defaultRatio: "16:9",
+						resolutions: []string{"720p"}, defaultResolution: "720p",
+						maxImages: 30, maxAudios: 10,
+					},
+				},
+				{
+					modelKey: "seedance-2.5-slow", providerModelKey: "seedance-2.5-slow",
+					displayName: "Seedance 2.5 Slow", channelLabel: "喵呜",
+					capability: "video", protocol: model.ChannelInterfaceType("miaowu-videos"), billingMode: "fixed_request",
+					limits: &preLimits{
+						durationMin: 4, durationMax: 30, durationDefault: 5,
+						ratios: []string{"1:1", "16:9", "4:3", "3:4", "21:9", "9:16"}, defaultRatio: "16:9",
+						resolutions: []string{"480p", "720p", "1080p", "4K"}, defaultResolution: "720p",
+						maxImages: 30, maxVideos: 10, maxAudios: 10,
+					},
+				},
+				{
+					// 480p/720p/1080p 单价依次为 0.225/0.45/0.9 元每秒，默认取最便宜的一档。
+					modelKey: "happywan-gz", providerModelKey: "happywan-gz",
+					displayName: "HappyWan GZ", channelLabel: "喵呜",
+					capability: "video", protocol: model.ChannelInterfaceType("miaowu-videos"), billingMode: "fixed_request",
+					limits: &preLimits{
+						durationMin: 4, durationMax: 45, durationDefault: 5,
+						ratios: []string{"16:9", "9:16", "4:3", "3:4", "21:9", "1:1"}, defaultRatio: "16:9",
+						resolutions: []string{"480p", "720p", "1080p"}, defaultResolution: "480p",
+						maxImages: 50, maxVideos: 10, maxAudios: 10,
+					},
+				},
+				{
+					modelKey: "seedance-2.5-deal", providerModelKey: "seedance-2.5-deal",
+					displayName: "Seedance 2.5 Deal", channelLabel: "喵呜",
+					capability: "video", protocol: model.ChannelInterfaceType("miaowu-videos"), billingMode: "fixed_request",
+					limits: &preLimits{
+						durationMin: 4, durationMax: 30, durationDefault: 5,
+						ratios: []string{"16:9", "9:16", "4:3", "3:4", "1:1", "21:9"}, defaultRatio: "16:9",
+						resolutions: []string{"720p"}, defaultResolution: "720p",
+						maxImages: 30, maxAudios: 10,
+					},
+				},
+				{
+					modelKey: "seedance-2.6-deal", providerModelKey: "seedance-2.6-deal",
+					displayName: "Seedance 2.6 Deal", channelLabel: "喵呜",
+					capability: "video", protocol: model.ChannelInterfaceType("miaowu-videos"), billingMode: "fixed_request",
+					limits: &preLimits{
+						durationMin: 4, durationMax: 30, durationDefault: 5,
+						ratios: []string{"1:1", "16:9", "9:16", "3:4", "4:3", "21:9"}, defaultRatio: "16:9",
+						resolutions: []string{"720p"}, defaultResolution: "720p",
+						maxImages: 30, maxVideos: 10, maxAudios: 10,
+					},
+				},
+				{
+					modelKey: "seedance-2.6-deal-T", providerModelKey: "seedance-2.6-deal-T",
+					displayName: "Seedance 2.6 Deal T", channelLabel: "喵呜",
+					capability: "video", protocol: model.ChannelInterfaceType("miaowu-videos"), billingMode: "fixed_request",
+					limits: &preLimits{
+						durationMin: 4, durationMax: 30, durationDefault: 5,
+						ratios: []string{"1:1", "16:9", "4:3", "9:16", "3:4", "21:9"}, defaultRatio: "16:9",
+						resolutions: []string{"720p"}, defaultResolution: "720p",
+						maxImages: 30, maxAudios: 10,
+					},
+				},
+				{
+					modelKey: "seedance-2.6-flash-deal", providerModelKey: "seedance-2.6-flash-deal",
+					displayName: "Seedance 2.6 Flash Deal", channelLabel: "喵呜",
+					capability: "video", protocol: model.ChannelInterfaceType("miaowu-videos"), billingMode: "fixed_request",
+					limits: &preLimits{
+						durationMin: 4, durationMax: 30, durationDefault: 5,
+						ratios: []string{"1:1", "16:9", "9:16", "4:3", "3:4", "21:9"}, defaultRatio: "16:9",
+						resolutions: []string{"720p"}, defaultResolution: "720p",
+						maxImages: 10, maxVideos: 5, maxAudios: 5,
+					},
+				},
+				{
+					modelKey: "seedance-2.6-flash-deal-T", providerModelKey: "seedance-2.6-flash-deal-T",
+					displayName: "Seedance 2.6 Flash Deal T", channelLabel: "喵呜",
+					capability: "video", protocol: model.ChannelInterfaceType("miaowu-videos"), billingMode: "fixed_request",
+					limits: &preLimits{
+						durationMin: 4, durationMax: 30, durationDefault: 5,
+						ratios: []string{"1:1", "16:9", "9:16", "3:4", "4:3", "21:9"}, defaultRatio: "16:9",
+						resolutions: []string{"720p"}, defaultResolution: "720p",
+						maxImages: 10, maxAudios: 5,
+					},
+				},
+			},
+		},
+	}
+
+	for _, target := range targets {
+		channels, err := s.repo.SystemChannels(true)
+		if err != nil {
+			return err
+		}
+		var targetChannel *model.ModelChannel
+		for i := range channels {
+			if strings.TrimRight(channels[i].BaseURL, "/") == strings.TrimRight(target.baseURL, "/") || channels[i].Name == target.name {
+				targetChannel = &channels[i]
+				break
+			}
+		}
+
+		if targetChannel == nil {
+			channelID, err := s.repo.NextPrefixedID("CHANNEL")
+			if err != nil {
+				return err
+			}
+			modelNames := make([]string, len(target.models))
+			for i, m := range target.models {
+				modelNames[i] = m.modelKey
+			}
+			modelsJSON, _ := json.Marshal(modelNames)
+			ch := model.ModelChannel{
+				ID:         channelID,
+				Scope:      model.ChannelScopeSystem,
+				Enabled:    true,
+				Name:       target.name,
+				BaseURL:    strings.TrimRight(target.baseURL, "/"),
+				APIKey:     target.apiKey,
+				APIFormat:  "openai",
+				ModelsJSON: string(modelsJSON),
+			}
+			if err := s.encryptSystemChannelSecrets(&ch); err != nil {
+				return err
+			}
+			if err := s.repo.Create(&ch); err != nil {
+				return err
+			}
+			targetChannel = &ch
+		} else if target.apiKey != "" && targetChannel.APIKey == "" {
+			targetChannel.APIKey = target.apiKey
+			_ = s.encryptSystemChannelSecrets(targetChannel)
+			_ = s.repo.Save(targetChannel)
+		}
+
+		if targetChannel.WebsiteID == "" {
+			// 后台「按网站」视图只展示挂在 API 网站下的 Key 分组。网站记录原本由一次性迁移为旧渠道
+			// 生成，种子新建的渠道必须自行建站并关联，否则在后台默认视图中不可见。
+			public, _ := model.WebsitePublicHeadersJSON(targetChannel.HeadersJSON)
+			website := model.ChannelWebsite{
+				ID:          uuid.NewString(),
+				Scope:       model.ChannelScopeSystem,
+				Name:        targetChannel.Name,
+				BaseURL:     targetChannel.BaseURL,
+				APIFormat:   targetChannel.APIFormat,
+				ProxyURL:    targetChannel.ProxyURL,
+				HeadersJSON: public,
+			}
+			if err := s.repo.CreateChannelWebsite(&website); err != nil {
+				return err
+			}
+			targetChannel.WebsiteID = website.ID
+			if err := s.repo.Save(targetChannel); err != nil {
+				return err
+			}
+		}
+
+		for _, m := range target.models {
+			existingModel, err := s.repo.ChannelModelByKeyIncludingDisabled(targetChannel.ID, m.modelKey)
+			if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+				return err
+			}
+
+			cfgInput := DefaultModelCapabilityConfigForModel(string(m.protocol), m.modelKey)
+			if override := capabilityConfig(m); override != nil {
+				cfgInput = override
+			}
+			normCfg, err := NormalizeModelCapabilityConfigForModel(m.capability, string(m.protocol), m.modelKey, cfgInput)
+			if err != nil {
+				return err
+			}
+			cfgBytes, err := json.Marshal(normCfg)
+			if err != nil {
+				return err
+			}
+			cfgJSON := string(cfgBytes)
+
+			var modelID string
+			var priceVersion int64 = 1
+			if existingModel != nil {
+				modelID = existingModel.ID
+				priceVersion = existingModel.PriceVersion
+				// 种子以代码配置为准回填已有模型；仓储保存带乐观并发校验，价格版本号
+				// 必须递增，否则每次重启都会因版本冲突导致启动失败。
+				priceVersion++
+				existingModel.PriceVersion = priceVersion
+				existingModel.DisplayName = m.displayName
+				existingModel.ChannelLabel = m.channelLabel
+				existingModel.Capability = m.capability
+				existingModel.Protocol = m.protocol
+				existingModel.ProviderModelKey = m.providerModelKey
+				existingModel.BillingMode = m.billingMode
+				existingModel.UnitPriceMicrocredits = m.unitPrice
+				existingModel.InputTokenPriceMicrocredits = m.inputTokenPrice
+				existingModel.OutputTokenPriceMicrocredits = m.outputTokenPrice
+				existingModel.Enabled = true
+				existingModel.PriceConfigured = true
+				if existingModel.CapabilityConfigJSON == "" {
+					existingModel.CapabilityConfigJSON = cfgJSON
+				} else if m.capability == "video" && normCfg.Video != nil && containsCapabilityString(normCfg.Video.Operations, "reference_to_video") {
+					// 历史种子仅在 maxVideos>0 时写入 reference_to_video；对支持多图参考（maxImages>2）的存量模型补齐该模式，保留其余管理员配置。
+					if savedCfg, decodeErr := DecodeModelCapabilityConfig(existingModel.CapabilityConfigJSON); decodeErr == nil && savedCfg != nil && savedCfg.Video != nil && savedCfg.Video.References.MaxImages > 2 && !containsCapabilityString(savedCfg.Video.Operations, "reference_to_video") {
+						savedCfg.Video.Operations = append(savedCfg.Video.Operations, "reference_to_video")
+						if patchedBytes, marshalErr := json.Marshal(savedCfg); marshalErr == nil {
+							existingModel.CapabilityConfigJSON = string(patchedBytes)
+						}
+					}
+				}
+			} else {
+				modelID, err = s.repo.NextPrefixedID("MODEL")
+				if err != nil {
+					return err
+				}
+				existingModel = &model.ChannelModel{
+					ID:                           modelID,
+					ChannelID:                    targetChannel.ID,
+					ModelKey:                     m.modelKey,
+					ProviderModelKey:             m.providerModelKey,
+					DisplayName:                  m.displayName,
+					ChannelLabel:                 m.channelLabel,
+					Capability:                   m.capability,
+					Protocol:                     m.protocol,
+					BillingMode:                  m.billingMode,
+					UnitPriceMicrocredits:        m.unitPrice,
+					InputTokenPriceMicrocredits:  m.inputTokenPrice,
+					OutputTokenPriceMicrocredits: m.outputTokenPrice,
+					Enabled:                      true,
+					PriceConfigured:              true,
+					PriceVersion:                 1,
+					CapabilityConfigJSON:         cfgJSON,
+				}
+			}
+
+			tiers := existingModel.PriceTiers
+			if len(tiers) == 0 {
+				tierID, err := s.repo.NextPrefixedID("TIER")
+				if err != nil {
+					return err
+				}
+				tier := model.ChannelModelPriceTier{
+					ID:                           tierID,
+					ChannelModelID:               modelID,
+					SelectorKey:                  "{}",
+					SelectorJSON:                 "{}",
+					Resolution:                   "*",
+					VideoSeconds:                 0,
+					ProviderModelKey:             m.providerModelKey,
+					BillingMode:                  m.billingMode,
+					UnitPriceMicrocredits:        m.unitPrice,
+					InputTokenPriceMicrocredits:  m.inputTokenPrice,
+					OutputTokenPriceMicrocredits: m.outputTokenPrice,
+					PriceConfigured:              true,
+					Enabled:                      true,
+					PriceVersion:                 priceVersion,
+				}
+				tiers = []model.ChannelModelPriceTier{tier}
+			} else {
+				for ti := range tiers {
+					tiers[ti].Enabled = true
+					tiers[ti].PriceConfigured = true
+					if tiers[ti].ProviderModelKey == "" {
+						tiers[ti].ProviderModelKey = m.providerModelKey
+					}
+				}
+			}
+
+			if err := s.repo.SaveChannelModelWithPriceTiers(existingModel, tiers); err != nil {
+				return err
+			}
+		}
+		_ = s.syncChannelModelNames(targetChannel)
+	}
+
+	s.invalidateRouteCatalog()
 	return nil
 }
 
