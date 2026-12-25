@@ -15,11 +15,15 @@
  *
  * 常用参数：
  *   --dry-run        仅打印将修改的文件，不写入磁盘
- *   --check          检查模式：如有文件需要替换则退出码为 1（不修改文件）
+ *   --check          检查模式：如有文件需要替换或疑似误替换词组则退出码为 1（不修改文件）
+ *   --self-test      运行内置自测用例并退出
  *   --root <dir>     指定目标仓库根目录（默认当前脚本所在仓库根目录，便于隔离测试）
  *   -h, --help       显示本说明
  */
-import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -65,7 +69,6 @@ const EXPLICIT_CHINESE_BRAND_FILES = [
     "backend/internal/skills/skills_builtin.go",
     "web/index.html",
     "web/public/welcome/credits.html",
-    "web/scripts/inspiration-credits.txt",
     "web/src/components/audio-settings-panel.tsx",
     "web/src/components/ui/base/select/select.tsx",
     "web/src/i18n/messages/areas/account/ja-JP.ts",
@@ -86,7 +89,6 @@ const EXPLICIT_CHINESE_BRAND_FILES = [
     "web/src/services/drama-asset-import.ts",
     "web/src/services/jimeng-import-media.ts",
     "web/src/stores/use-appearance-store.ts",
-    "web/src/styles/globals-5.css",
     "web/src/styles/globals.css",
     "web/src/styles/unified-inputs.css",
     "web/src/types/canvas.ts",
@@ -176,6 +178,24 @@ const EXPLICIT_FILE_RULES = new Map([
         "web/src/i18n/messages/areas/canvasA/ko-KR.ts",
         [[/defaultAuthor: "(?:Yingce|icy) 크리에이터"/g, 'defaultAuthor: "icy 크리에이터"']],
     ],
+    [
+        "web/src/pages/welcome/index.tsx",
+        [
+            [
+                /const github = "https:\/\/github\.com\/(?:ddcat-ai\/open-ai-canvas|huawuhen\/cyo-aicanvas)";/g,
+                'const github = "https://github.com/huawuhen/cyo-aicanvas";',
+            ],
+        ],
+    ],
+    [
+        "web/src/pages/welcome/contributors-card.tsx",
+        [
+            [
+                /const githubContributors = "https:\/\/github\.com\/(?:ddcat-ai\/open-ai-canvas|huawuhen\/cyo-aicanvas)#贡献者与团队";/g,
+                'const githubContributors = "https://github.com/huawuhen/cyo-aicanvas#贡献者与团队";',
+            ],
+        ],
+    ],
 ]);
 
 /** 避免在中文替换时误伤固定中文词组或必须保留原样的路径。 */
@@ -185,12 +205,20 @@ const PROTECTED_TOKENS = [
     ["影策中转", "__REBRAND_KEEP_YINGCE_RELAY__"],
 ];
 
+/**
+ * 通用子串保护：匹配“影策”时跳过前字为摄/电/投/缩/合/倒/背/剪/光/幻/录/踪或后字为划/略的词组；
+ * 其中“合”细化为 (?<!结)合，避免误拦“结合影策”这类动宾搭配，同时继续保护“合影策/合影策划”。
+ */
+const SAFE_YINGCE_PATTERN = /(?<![摄电投缩倒背剪光幻录踪]|(?<!结)合)影策(?![划略])/g;
+const SUSPICIOUS_CHUANGYOU_PATTERN = /(?:[摄电投缩倒背剪光幻录踪]|(?<!结)合)创优|创优[划略]/g;
+
 function parseArgs(argv) {
-    const options = { dryRun: false, check: false, root: DEFAULT_ROOT };
+    const options = { dryRun: false, check: false, selfTest: false, root: DEFAULT_ROOT };
     for (let i = 0; i < argv.length; i++) {
         const arg = argv[i];
         if (arg === "--dry-run") options.dryRun = true;
         else if (arg === "--check") options.check = true;
+        else if (arg === "--self-test") options.selfTest = true;
         else if (arg === "--root") {
             const next = argv[++i];
             if (!next) throw new Error("--root 需要目录参数");
@@ -225,11 +253,16 @@ function replaceChineseBrand(content) {
     for (const [token, placeholder] of PROTECTED_TOKENS) {
         text = text.replaceAll(token, placeholder);
     }
-    text = text.replace(/(?:影策|红手印)/g, "创优");
+    text = text.replace(SAFE_YINGCE_PATTERN, "创优");
+    text = text.replaceAll("红手印", "创优");
     for (const [token, placeholder] of PROTECTED_TOKENS) {
         text = text.replaceAll(placeholder, token);
     }
     return text;
+}
+
+function findSuspiciousChuangyou(content) {
+    return [...content.matchAll(SUSPICIOUS_CHUANGYOU_PATTERN)].map((match) => match[0]);
 }
 
 function transformFile(relPath, content, enableChineseBrand) {
@@ -246,8 +279,73 @@ function transformFile(relPath, content, enableChineseBrand) {
     return next;
 }
 
+function runSelfTests() {
+    assert.equal(replaceChineseBrand("摄影策略"), "摄影策略");
+    assert.equal(replaceChineseBrand("摄红手印略"), "摄影策略");
+    assert.equal(replaceChineseBrand("电影策划"), "电影策划");
+    assert.equal(replaceChineseBrand("影策略"), "影策略");
+    assert.equal(replaceChineseBrand("影策划"), "影策划");
+    assert.equal(replaceChineseBrand("合影策划"), "合影策划");
+    assert.equal(replaceChineseBrand("合影策"), "合影策");
+    assert.equal(replaceChineseBrand("结合影策"), "结合创优");
+    assert.equal(replaceChineseBrand("影策短剧制作工作流/demo"), "影策短剧制作工作流/demo");
+    assert.equal(replaceChineseBrand("影策中转"), "影策中转");
+    assert.equal(replaceChineseBrand("影策"), "创优");
+    assert.equal(replaceChineseBrand("欢迎使用影策工作台"), "欢迎使用创优工作台");
+    assert.equal(replaceChineseBrand("红手印"), "创优");
+
+    const welcomeIndexInput = 'const github = "https://github.com/ddcat-ai/open-ai-canvas";';
+    const welcomeIndexExpected = 'const github = "https://github.com/huawuhen/cyo-aicanvas";';
+    assert.equal(transformFile("web/src/pages/welcome/index.tsx", welcomeIndexInput, false), welcomeIndexExpected);
+    assert.equal(transformFile("web/src/pages/welcome/index.tsx", welcomeIndexExpected, false), welcomeIndexExpected);
+
+    const contributorsInput = 'const githubContributors = "https://github.com/ddcat-ai/open-ai-canvas#贡献者与团队";';
+    const contributorsExpected = 'const githubContributors = "https://github.com/huawuhen/cyo-aicanvas#贡献者与团队";';
+    assert.equal(transformFile("web/src/pages/welcome/contributors-card.tsx", contributorsInput, false), contributorsExpected);
+    assert.equal(transformFile("web/src/pages/welcome/contributors-card.tsx", contributorsExpected, false), contributorsExpected);
+
+    const scriptPath = fileURLToPath(import.meta.url);
+    const runCheckWithFiles = (files) => {
+        const tmpRoot = mkdtempSync(path.join(tmpdir(), "rebrand-self-test-"));
+        try {
+            for (const [relPath, text] of Object.entries(files)) {
+                const absPath = path.join(tmpRoot, relPath);
+                mkdirSync(path.dirname(absPath), { recursive: true });
+                writeFileSync(absPath, text, "utf8");
+            }
+            return spawnSync(process.execPath, [scriptPath, "--check", "--root", tmpRoot], { encoding: "utf8" });
+        } finally {
+            rmSync(tmpRoot, { recursive: true, force: true });
+        }
+    };
+
+    for (const badToken of ["电创优", "合创优", "创优划", "创优略"]) {
+        const res = runCheckWithFiles({ "backend/builtin/test.md": `包含疑似词组：${badToken}` });
+        assert.equal(res.status, 1, `期望 --check 检出 ${badToken} 并返回退出码 1`);
+        assert.match(res.stderr, new RegExp(badToken));
+    }
+
+    const okRes = runCheckWithFiles({
+        "backend/builtin/test.md": "结合创优当前协议；摄影策略、电影策划、影策略、合影策划、创优",
+        "web/src/pages/welcome/index.tsx": welcomeIndexExpected,
+        "web/src/pages/welcome/contributors-card.tsx": contributorsExpected,
+    });
+    assert.equal(okRes.status, 0, `期望合法文案通过 --check：${okRes.stderr}`);
+
+    const staleUrlRes = runCheckWithFiles({
+        "web/src/pages/welcome/index.tsx": welcomeIndexInput,
+    });
+    assert.equal(staleUrlRes.status, 1, "期望 --check 检出未替换的欢迎页 GitHub 链接");
+
+    console.log("[rebrand] 自测全部通过（replaceChineseBrand、展示链接规则与 --check 检出）。");
+}
+
 function main() {
     const options = parseArgs(process.argv.slice(2));
+    if (options.selfTest) {
+        runSelfTests();
+        return;
+    }
     if (!existsSync(options.root) || !statSync(options.root).isDirectory()) {
         throw new Error(`根目录不存在：${options.root}`);
     }
@@ -261,6 +359,7 @@ function main() {
     const sortedTargets = [...allTargets].sort();
 
     const changedFiles = [];
+    const suspiciousFiles = [];
     const missingFiles = [];
 
     for (const relPath of sortedTargets) {
@@ -277,6 +376,12 @@ function main() {
                 writeFileSync(absPath, updated, "utf8");
             }
         }
+        if (options.check && chineseBrandTargets.has(relPath)) {
+            const suspicious = findSuspiciousChuangyou(original);
+            if (suspicious.length > 0) {
+                suspiciousFiles.push({ file: relPath, matches: [...new Set(suspicious)] });
+            }
+        }
     }
 
     if (missingFiles.length > 0) {
@@ -284,12 +389,20 @@ function main() {
     }
 
     if (options.check) {
-        if (changedFiles.length > 0) {
-            console.error(`[rebrand] 检查未通过：以下 ${changedFiles.length} 个文件仍包含待替换品牌标识：`);
-            for (const file of changedFiles) console.error(`  - ${file}`);
+        if (changedFiles.length > 0 || suspiciousFiles.length > 0) {
+            if (changedFiles.length > 0) {
+                console.error(`[rebrand] 检查未通过：以下 ${changedFiles.length} 个文件仍包含待替换品牌标识：`);
+                for (const file of changedFiles) console.error(`  - ${file}`);
+            }
+            if (suspiciousFiles.length > 0) {
+                console.error(`[rebrand] 检查未通过：以下 ${suspiciousFiles.length} 个受控文件疑似存在“创优”误替换词组：`);
+                for (const entry of suspiciousFiles) {
+                    console.error(`  - ${entry.file}: ${entry.matches.join(", ")}`);
+                }
+            }
             process.exit(1);
         }
-        console.log(`[rebrand] 检查通过：共校验 ${sortedTargets.length - missingFiles.length} 个文件，零待替换项。`);
+        console.log(`[rebrand] 检查通过：共校验 ${sortedTargets.length - missingFiles.length} 个文件，零待替换项且无疑似误替换。`);
         return;
     }
 
