@@ -112,7 +112,7 @@ async function run() {
     modelsPath: join(isolatedDir, "models.json"),
   });
   modelRuntime.registerProvider(providerID, {
-    name: "红手印模型任务",
+    name: "创优模型任务",
     baseUrl: "http://agent-runtime.invalid/v1",
     apiKey: "managed-by-go-bridge",
     api,

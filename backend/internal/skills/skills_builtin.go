@@ -396,7 +396,7 @@ func normalizeBuiltinSkillMetadata(skillID string, metadata builtinSkillMetadata
 		metadata.Owner = "yingce-system"
 	}
 	if metadata.Author == "" {
-		metadata.Author = "红手印"
+		metadata.Author = "创优"
 	}
 	if metadata.Tag == "" {
 		metadata.Tag = "others"

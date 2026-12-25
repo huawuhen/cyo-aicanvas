@@ -9,7 +9,7 @@ description: 基于声明式 .yingce-plugin 发行模型在后台配置、校验
 
 ## 统一插件发行边界
 
-请求协议管理复用影策现有的声明式 `.yingce-plugin` 插件运行时，不新增第二套执行引擎、平行安装系统或数据库表：
+请求协议管理复用创优现有的声明式 `.yingce-plugin` 插件运行时，不新增第二套执行引擎、平行安装系统或数据库表：
 
 - 新建或更新协议时，服务端将声明式 `manifest.json` 打包为标准 `.yingce-plugin`（`runtime.backend = "declarative"`），通过原生的 `pluginRuntime` 安装与 `requestReleases` 归档流程写入 `plugin_registry.json`；未显式声明 `permissions` 时默认补齐 `["generation.run", "media.read"]`，与官方协议插件包保持一致。
 - 同一协议保持稳定的插件 ID 与 Provider ID，升级时仅递增 SemVer 主版本号（`1.0.0` → `2.0.0`），旧包按 SHA-256 摘要保留在插件归档中，不覆写历史包。
@@ -20,7 +20,7 @@ description: 基于声明式 .yingce-plugin 发行模型在后台配置、校验
 
 - 基本表单支持 Bearer、自定义请求头、查询参数和无需鉴权；API Key 由运行时从渠道注入，禁止在协议字段默认值、请求头或查询参数中写入凭据。
 - 「接口与参数」配置相对渠道 Base URL 的创建、查询与可选独立下载路径；查询和下载支持 `{{taskId}}` 占位符。复杂对象、条件、固定值、签名、上传前置步骤等可在高级 JSON 中编辑。
-- 对按订单键去重的异步接口，在高级 JSON 声明 `idempotentCreate: true` 和 `receipt`，将同一 `request.extra.idempotencyKey` 映射到创建与回执请求。`receipt` 使用 `GET`，通过 `state` 和 `taskId` 映射订单受理状态和原任务编号。该能力需要支持回执查询的影策后端。可参照[视频订单 API](/docs/backend/official-video-protocols#视频订单-api-接入)。
+- 对按订单键去重的异步接口，在高级 JSON 声明 `idempotentCreate: true` 和 `receipt`，将同一 `request.extra.idempotencyKey` 映射到创建与回执请求。`receipt` 使用 `GET`，通过 `state` 和 `taskId` 映射订单受理状态和原任务编号。该能力需要支持回执查询的创优后端。可参照[视频订单 API](/docs/backend/official-video-protocols#视频订单-api-接入)。
 - 「校验与发布」通过生产声明式适配器构造请求并解析示例响应，不访问真实供应商、不读取渠道密钥、不创建任务。示例响应表示成功但未解析出作品内容或地址（且未配置独立下载接口）时会拒绝。
 
 媒体引用的 `metadata.durationMs` 表示毫秒时长。没有测得时长的静态图片省略该键，图片的尺寸与存储标识仍可用于模板；有正时长的图片以及音视频引用沿用原有取值。

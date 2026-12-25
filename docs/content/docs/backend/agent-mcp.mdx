@@ -7,7 +7,7 @@ description: 个人和平台 MCP 的安装、参数配置、工具授权、市�
 
 Agent 可以通过远端 MCP 服务查询或操作外部系统。用户在「Agent 设置 → 工具与连接」管理个人连接；管理员在「管理后台 → MCP 管理」提供平台连接和市场条目。配置保存在服务端，后续会话可以使用已启用且已授权的工具。
 
-当前支持 Streamable HTTP 和 SSE 两种远端连接方式。不支持在影策服务器上执行用户填写的 `npx`、shell 命令或上传的本地 MCP 程序，也没有自动完成第三方 OAuth 登录的界面。需要 OAuth 的服务应先取得适用凭据，或部署支持当前认证方式的适配服务。
+当前支持 Streamable HTTP 和 SSE 两种远端连接方式。不支持在创优服务器上执行用户填写的 `npx`、shell 命令或上传的本地 MCP 程序，也没有自动完成第三方 OAuth 登录的界面。需要 OAuth 的服务应先取得适用凭据，或部署支持当前认证方式的适配服务。
 
 ## 连接和市场的区别
 
@@ -27,8 +27,8 @@ Agent 可以通过远端 MCP 服务查询或操作外部系统。用户在「Age
 | --- | --- | --- |
 | [Exa](https://exa.ai/docs/get-started/exa-mcp) | 搜索选题资料、阅读来源网页；建议选择 `web_search_exa`、`web_fetch_exa`。 | 直连 IPv4 时可免密限量试用；需要使用自己的额度时填写 Exa API Key，模板通过 `x-api-key` 请求头发送。 |
 | [V&A 博物馆馆藏](https://developers.vam.ac.uk/ai/news/2025/11/mcp-server-trial/) | 用 `search`、`fetch` 查服饰、道具的年代和形制。 | 无需凭据。实验服务的地址为 `https://mcp.vam.ac.uk/mcp`，末尾不要加 `/`，以免触发重定向。能检索馆藏不等于可将图片用于商业成片，使用前核对[馆方图像许可](https://www.vam.ac.uk/info/image-licensing)。 |
-| [Brollvia](https://brollvia.com/mcp) | 按关键词找空镜、按已有素材找相似镜头；建议只选 `search_assets`、`find_similar`。 | 在 Brollvia 创建仅有 `read` 权限的 API Key，影策以 Bearer 请求头发送。不要默认授权下载或向服务商发送整份剧本；搜索结果不是素材使用许可。 |
-| [Mapbox](https://github.com/mapbox/mcp-server/blob/main/docs/hosted-mcp-guide.md) | 查外景候选地点、比较地点间的路线。 | 填写自己的 Mapbox 访问令牌，影策以 Bearer 请求头发送。按需授权地点和路线查询，调用可能产生 Mapbox 费用。 |
+| [Brollvia](https://brollvia.com/mcp) | 按关键词找空镜、按已有素材找相似镜头；建议只选 `search_assets`、`find_similar`。 | 在 Brollvia 创建仅有 `read` 权限的 API Key，创优以 Bearer 请求头发送。不要默认授权下载或向服务商发送整份剧本；搜索结果不是素材使用许可。 |
+| [Mapbox](https://github.com/mapbox/mcp-server/blob/main/docs/hosted-mcp-guide.md) | 查外景候选地点、比较地点间的路线。 | 填写自己的 Mapbox 访问令牌，创优以 Bearer 请求头发送。按需授权地点和路线查询，调用可能产生 Mapbox 费用。 |
 
 ## 安装个人 MCP
 

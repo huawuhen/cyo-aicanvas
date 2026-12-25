@@ -1,11 +1,11 @@
 ---
 title: 火山方舟音频生成
-description: 火山方舟 Seed-Audio 1.5 在影策中的渠道与音频节点配置
+description: 火山方舟 Seed-Audio 1.5 在创优中的渠道与音频节点配置
 ---
 
 # 火山方舟音频生成
 
-影策通过 `volcengine-ark-audio` 声明式插件接入火山方舟 Seed-Audio 的同步音频生成接口。它与 `doubao-streaming-tts` 不是同一条线：前者走方舟 Ark（`ark.cn-beijing.volces.com`），使用 Ark API Key；后者走 openspeech（`openspeech.bytedance.com`），使用语音控制台的 Key。
+创优通过 `volcengine-ark-audio` 声明式插件接入火山方舟 Seed-Audio 的同步音频生成接口。它与 `doubao-streaming-tts` 不是同一条线：前者走方舟 Ark（`ark.cn-beijing.volces.com`），使用 Ark API Key；后者走 openspeech（`openspeech.bytedance.com`），使用语音控制台的 Key。
 
 ## 配置
 
@@ -33,8 +33,8 @@ description: 火山方舟 Seed-Audio 1.5 在影策中的渠道与音频节点配
 - 提示词只写要生成的文本或声音描述，最多 10000 字符。Seed-Audio 没有独立音色 ID，音色、情绪和风格写在提示词里。
 - 连接参考音频节点时，插件把每段音频写成 `{"type":"audio_url","audio_url":{"url":"..."},"role":"reference_audio"}`；公网 URL 和 data URL 都可以放在 `audio_url.url`。
 - 输出格式支持 WAV、MP3、PCM、OGG Opus，默认 WAV；语速 0.5–2 会换算为 `audio_config.speech_rate` 的 -50 到 100。
-- 同步响应的音频在 `content.audios[0].url`，链接 24 小时有效；影策后端会立即下载并保存为账号资源，不把临时链接写进任务结果。
-- `usage.final_duration_ms` 只用于排查，按秒计费仍以影策实测的成品音频时长结算。
+- 同步响应的音频在 `content.audios[0].url`，链接 24 小时有效；创优后端会立即下载并保存为账号资源，不把临时链接写进任务结果。
+- `usage.final_duration_ms` 只用于排查，按秒计费仍以创优实测的成品音频时长结算。
 
 ## 边界
 

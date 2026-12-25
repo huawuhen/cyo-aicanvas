@@ -560,7 +560,7 @@ Agent 流式工具调用失败时，任务的 `diagnostic.agentToolStream` 可�
 
 即梦返回的媒体地址是带签名的临时链接：视频约一小时后失效，图片约二十天后失效，`mediaExpiresAt` 给出本批最早的过期时间。服务端只接受已核验的即梦/剪映 CDN 域名族（`p<数字>-dreamina-sign.byteimg.com`、`p<数字>-sign.douyinpic.com`、`v<数字>-dreamina-de.jianying.com`，仅 https、不带端口），其余地址不进入画布，对应节点保留为占位。
 
-`POST /api/canvas-projects/:id/import/jimeng/media`（`{projectId, resourceIds}`，单次最多 80 个素材）把素材转存为当前用户的资源：每次现取临时地址，再沿用远程素材导入的下载与落盘路径，因此单个文件受“单文件上传大小”和每日上传额度约束；幂等键由即梦画布 ID 与素材 ID 组成，重复导入同一画布不重复占用存储。每个素材计入运行策略的“每分钟远程导入次数”；超限或超出单次 20 秒时间预算的素材以 `deferred: true` 原样返回，`retryAfterSeconds` 给出建议等待秒数，由客户端稍后继续。单个素材失败不影响其余素材：失败项带可展示的 `error`，下载失败、超时等瞬时错误另标记 `retryable: true`，客户端重新排队再试两次；超出单文件上限、额度等确定性失败不重试，对应节点保留临时链接。两个接口都先校验目标画布归属，目标画布尚未同步到云端时返回 404 并提示先保存。节点元数据里的即梦素材 ID 使用 `metadata.importSource.mediaResourceId`——画布保存会把名为 `resourceId` 的字段当作影策资源校验，不能沿用那个名字。
+`POST /api/canvas-projects/:id/import/jimeng/media`（`{projectId, resourceIds}`，单次最多 80 个素材）把素材转存为当前用户的资源：每次现取临时地址，再沿用远程素材导入的下载与落盘路径，因此单个文件受“单文件上传大小”和每日上传额度约束；幂等键由即梦画布 ID 与素材 ID 组成，重复导入同一画布不重复占用存储。每个素材计入运行策略的“每分钟远程导入次数”；超限或超出单次 20 秒时间预算的素材以 `deferred: true` 原样返回，`retryAfterSeconds` 给出建议等待秒数，由客户端稍后继续。单个素材失败不影响其余素材：失败项带可展示的 `error`，下载失败、超时等瞬时错误另标记 `retryable: true`，客户端重新排队再试两次；超出单文件上限、额度等确定性失败不重试，对应节点保留临时链接。两个接口都先校验目标画布归属，目标画布尚未同步到云端时返回 404 并提示先保存。节点元数据里的即梦素材 ID 使用 `metadata.importSource.mediaResourceId`——画布保存会把名为 `resourceId` 的字段当作创优资源校验，不能沿用那个名字。
 
 ## AI 拆图视觉规划输入
 
@@ -642,9 +642,9 @@ CANVAS_BACKEND_DATA_DIR=/明确的数据目录 ./migrate-schema repair-canvas-re
 
 ## OIDC 登录
 
-在身份提供方创建机密客户端，开启授权码流程和 PKCE S256，在提供方登记 `https://<影策域名>/api/auth/oidc/callback`。将签发方、客户端 ID、客户端密钥和完整回调分别设为后端环境变量 `CANVAS_OIDC_ISSUER`、`CANVAS_OIDC_CLIENT_ID`、`CANVAS_OIDC_CLIENT_SECRET`、`CANVAS_OIDC_REDIRECT_URL`。官方生产 Compose 从部署环境传入这些变量。回调和登录入口使用同一 HTTPS 域名。配置生效后，`GET /auth/settings` 的 `oidcEnabled` 为 true，登录表单显示 OIDC 入口。
+在身份提供方创建机密客户端，开启授权码流程和 PKCE S256，在提供方登记 `https://<创优域名>/api/auth/oidc/callback`。将签发方、客户端 ID、客户端密钥和完整回调分别设为后端环境变量 `CANVAS_OIDC_ISSUER`、`CANVAS_OIDC_CLIENT_ID`、`CANVAS_OIDC_CLIENT_SECRET`、`CANVAS_OIDC_REDIRECT_URL`。官方生产 Compose 从部署环境传入这些变量。回调和登录入口使用同一 HTTPS 域名。配置生效后，`GET /auth/settings` 的 `oidcEnabled` 为 true，登录表单显示 OIDC 入口。
 
-默认按公开注册开关决定是否允许首次开户。仅员工可访问时，关闭公开注册，再将 `CANVAS_OIDC_ALLOWED_GROUP` 设为专用组的完整名称或 ID，并让提供方在签名 ID Token 的 `groups` 数组中返回该值。每次 OIDC 登录都校验组成员身份，缺少匹配组时拒绝登录。首次开户要求同意协议，创建普通用户。启用了短信和邮箱双重注册验证时，仍拒绝 OAuth 首次开户。账号按签发方和 `sub` 识别，不按邮箱合并。撤销组权限会拒绝后续 OIDC 登录。需要终止已有会话时，请同时停用影策账号。
+默认按公开注册开关决定是否允许首次开户。仅员工可访问时，关闭公开注册，再将 `CANVAS_OIDC_ALLOWED_GROUP` 设为专用组的完整名称或 ID，并让提供方在签名 ID Token 的 `groups` 数组中返回该值。每次 OIDC 登录都校验组成员身份，缺少匹配组时拒绝登录。首次开户要求同意协议，创建普通用户。启用了短信和邮箱双重注册验证时，仍拒绝 OAuth 首次开户。账号按签发方和 `sub` 识别，不按邮箱合并。撤销组权限会拒绝后续 OIDC 登录。需要终止已有会话时，请同时停用创优账号。
 
 `GET /auth/oidc/start` 接收站内 `next` 和 `acceptedTerms=true`，将协议状态保存在一次性 OAuth state。回调匹配发起浏览器的安全 Cookie，并校验签名、签发方、受众、有效期和 nonce。发现、令牌、公钥请求沿用后端出站地址限制，要求 HTTPS，不跟随重定向，单次响应上限 1 MiB。发起和回调按 IP 限流，不把令牌写入会话 Cookie 或登录日志。
 

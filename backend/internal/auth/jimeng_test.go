@@ -431,7 +431,7 @@ func TestResolveJimengMediaDeduplicatesAndReportsMissing(t *testing.T) {
 	}
 }
 
-// 画布保存会扫描文档里名为 resourceId 等的字段并当作红手印资源校验。即梦素材 ID 写进节点
+// 画布保存会扫描文档里名为 resourceId 等的字段并当作创优资源校验。即梦素材 ID 写进节点
 // 元数据时不能占用这些名字，否则整张画布都会被判定为引用了不存在的资源而无法保存。
 func TestJimengImportMetadataIsNotMistakenForCanvasResource(t *testing.T) {
 	const jimengResourceID = "e8f95c27-3fc3-5b0a-97f6-df111e82dcbb"
@@ -475,7 +475,7 @@ func TestJimengImportMetadataIsNotMistakenForCanvasResource(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// content 与 storageKey 指向同一个红手印资源；即梦素材 ID 不应出现在引用里。
+	// content 与 storageKey 指向同一个创优资源；即梦素材 ID 不应出现在引用里。
 	if len(references) == 0 {
 		t.Fatal("canvas resource references = none, want the hosting resource")
 	}

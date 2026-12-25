@@ -10,8 +10,8 @@ import (
 func TestRenderSiteMetadataDefaults(t *testing.T) {
 	block := renderSiteMetadata("https://canvas.example", "/", nil)
 	for _, want := range []string{
-		`<title>红手印</title>`,
-		`<meta name="description" content="红手印，面向 AI 影视与短剧创作的工作台。" />`,
+		`<title>创优</title>`,
+		`<meta name="description" content="创优，面向 AI 影视与短剧创作的工作台。" />`,
 		`<link rel="canonical" href="https://canvas.example/" />`,
 		`<link rel="icon" href="/favicon.ico" />`,
 		`<link rel="apple-touch-icon" href="/apple-touch-icon.png" />`,
@@ -53,7 +53,7 @@ func TestRenderSiteMetadataUsesConfiguredAppearance(t *testing.T) {
 			t.Fatalf("configured metadata missing %q in:\n%s", want, block)
 		}
 	}
-	if strings.Contains(block, "红手印") {
+	if strings.Contains(block, "创优") {
 		t.Fatalf("configured metadata leaked the built-in brand:\n%s", block)
 	}
 }
@@ -76,12 +76,12 @@ func TestRenderSiteMetadataEscapesAppearanceCopy(t *testing.T) {
 }
 
 func TestReplaceSiteMetadata(t *testing.T) {
-	body := []byte("<head>\n" + siteMetadataStart + "\n<title>红手印</title>\n" + siteMetadataEnd + "\n</head>")
+	body := []byte("<head>\n" + siteMetadataStart + "\n<title>创优</title>\n" + siteMetadataEnd + "\n</head>")
 	out := string(replaceSiteMetadata(body, "<title>蚁流</title>"))
 	if !strings.Contains(out, "<title>蚁流</title>") {
 		t.Fatalf("metadata block was not injected:\n%s", out)
 	}
-	if strings.Contains(out, "<title>红手印</title>") {
+	if strings.Contains(out, "<title>创优</title>") {
 		t.Fatalf("static default survived injection:\n%s", out)
 	}
 	if !strings.HasPrefix(out, "<head>") || !strings.HasSuffix(out, "</head>") {
@@ -90,7 +90,7 @@ func TestReplaceSiteMetadata(t *testing.T) {
 }
 
 func TestReplaceSiteMetadataWithoutMarkersKeepsTemplate(t *testing.T) {
-	body := []byte("<head><title>红手印</title></head>")
+	body := []byte("<head><title>创优</title></head>")
 	if out := replaceSiteMetadata(body, "<title>蚁流</title>"); string(out) != string(body) {
 		t.Fatalf("template without markers must be served unchanged, got:\n%s", out)
 	}

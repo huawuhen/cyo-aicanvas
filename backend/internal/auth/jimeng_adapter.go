@@ -40,7 +40,7 @@ func adaptJimengDraft(detail jimengDraftDetail, draft *jimengDraft, resources *j
 		}
 	}
 
-	// 即梦的子节点坐标相对分组原点，红手印的背板子节点使用画布绝对坐标，这里先统一换算。
+	// 即梦的子节点坐标相对分组原点，创优的背板子节点使用画布绝对坐标，这里先统一换算。
 	byID := make(map[string]jimengRawNode, len(draft.Nodes))
 	order := make([]string, 0, len(draft.Nodes))
 	for _, raw := range draft.Nodes {
