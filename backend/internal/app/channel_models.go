@@ -1,6 +1,8 @@
 package app
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"strings"
@@ -108,93 +110,194 @@ func (s *Service) EnsureSystemChannelModels() error {
 	return nil
 }
 
-func (s *Service) ensurePreconfiguredSystemChannels() error {
-	// preLimits 只服务于没有上游官方预设的自定义协议（喵呜）：按模型声明时长、画幅、
-	// 分辨率和参考素材上限，否则会落到通用默认值，被上游以 400 拒绝。
-	type preLimits struct {
-		durationMin, durationMax, durationDefault int
-		ratios, resolutions                       []string
-		defaultRatio, defaultResolution           string
-		maxImages, maxVideos, maxAudios           int
-	}
+const preconfiguredChannelModelHashesKey = "preconfigured_channel_model_hashes"
 
-	type preTier struct {
-		resolution              string
-		billingMode             string
-		unitPrice               int64
-		referenceVideoUnitPrice int64
-	}
+type preChannelLimits struct {
+	durationMin, durationMax, durationDefault int
+	ratios, resolutions                       []string
+	defaultRatio, defaultResolution           string
+	maxImages, maxVideos, maxAudios           int
+}
 
-	type preModel struct {
-		modelKey              string
-		providerModelKey      string
-		displayName           string
-		channelLabel          string
-		capability            string
-		protocol              model.ChannelInterfaceType
-		billingMode           string
-		unitPrice             int64
-		inputTokenPrice       int64
-		outputTokenPrice      int64
-		referenceVideoBilling bool
-		tiers                 []preTier
-		// limits 为可选的逐模型能力参数；为空时沿用上游协议默认值或官方预设。
-		limits *preLimits
-	}
+type preChannelTier struct {
+	resolution                  string
+	billingMode                 string
+	unitPrice                   int64
+	referenceVideoUnitPrice     int64
+	costConfigured              bool
+	costUnitPrice               int64
+	costReferenceVideoUnitPrice int64
+}
 
-	// capabilityConfig 把逐模型声明转成能力配置；支持参考视频或多图参考（>2 张）时开启 reference_to_video，
-	// 仅靠 references.maxVideos=0 限制不能传参考视频，避免 3+ 张参考图被误判为「不支持全模态参考」。
-	capabilityConfig := func(m preModel) *ModelCapabilityConfig {
-		c := m.limits
-		if c == nil {
-			return nil
+type preChannelModel struct {
+	modelKey              string
+	providerModelKey      string
+	displayName           string
+	channelLabel          string
+	capability            string
+	protocol              model.ChannelInterfaceType
+	billingMode           string
+	unitPrice             int64
+	inputTokenPrice       int64
+	outputTokenPrice      int64
+	referenceVideoBilling bool
+	tiers                 []preChannelTier
+	// limits 为可选的逐模型能力参数；为空时沿用上游协议默认值或官方预设。
+	limits *preChannelLimits
+}
+
+type preConfiguredChannel struct {
+	name          string
+	baseURL       string
+	apiKey        string
+	retiredModels []string
+	models        []preChannelModel
+}
+
+func preconfiguredChannelModelCapabilityConfig(m preChannelModel) *ModelCapabilityConfig {
+	c := m.limits
+	if c == nil {
+		return nil
+	}
+	if m.capability == "video" {
+		operations := []string{"text_to_video", "image_to_video"}
+		if c.maxVideos > 0 || c.maxImages > 2 {
+			operations = append(operations, "reference_to_video")
 		}
-		if m.capability == "video" {
-			operations := []string{"text_to_video", "image_to_video"}
-			if c.maxVideos > 0 || c.maxImages > 2 {
-				operations = append(operations, "reference_to_video")
-			}
-			if c.maxAudios > 0 {
-				operations = append(operations, "audio_to_video")
-			}
-			return &ModelCapabilityConfig{Version: 1, Video: &VideoCapabilityConfig{
-				References: VideoReferenceConfig{
-					PromptMaxChars: DefaultVideoPromptMaxChars, MaxImages: c.maxImages, MaxImageBytes: 30 * 1024 * 1024,
-					MaxVideos: c.maxVideos, MaxVideoBytes: 200 * 1024 * 1024, MaxAudios: c.maxAudios, MaxAudioBytes: 15 * 1024 * 1024,
-				},
-				Duration:          VideoDurationConfig{Selection: "range", Min: c.durationMin, Max: c.durationMax, Step: 1, Default: c.durationDefault},
-				Ratios:            c.ratios,
-				DefaultRatio:      c.defaultRatio,
-				Resolutions:       c.resolutions,
-				DefaultResolution: c.defaultResolution,
-				Operations:        operations,
-				DefaultOperation:  "text_to_video",
-			}}
+		if c.maxAudios > 0 {
+			operations = append(operations, "audio_to_video")
 		}
-		return &ModelCapabilityConfig{Version: 1, Image: &ImageCapabilityConfig{
-			References: ImageReferenceConfig{PromptMaxChars: 32000, MaxImages: c.maxImages, MaxImageBytes: 30 * 1024 * 1024},
-			Size:       ImageSizeConfig{Parameter: "aspect_ratio", Values: c.ratios, Default: c.defaultRatio},
-			Resolution: ImageResolutionConfig{Supported: true, Values: c.resolutions, Default: c.defaultResolution},
-			MaxOutputs: 1,
+		return &ModelCapabilityConfig{Version: 1, Video: &VideoCapabilityConfig{
+			References: VideoReferenceConfig{
+				PromptMaxChars: DefaultVideoPromptMaxChars, MaxImages: c.maxImages, MaxImageBytes: 30 * 1024 * 1024,
+				MaxVideos: c.maxVideos, MaxVideoBytes: 200 * 1024 * 1024, MaxAudios: c.maxAudios, MaxAudioBytes: 15 * 1024 * 1024,
+			},
+			Duration:          VideoDurationConfig{Selection: "range", Min: c.durationMin, Max: c.durationMax, Step: 1, Default: c.durationDefault},
+			Ratios:            c.ratios,
+			DefaultRatio:      c.defaultRatio,
+			Resolutions:       c.resolutions,
+			DefaultResolution: c.defaultResolution,
+			Operations:        operations,
+			DefaultOperation:  "text_to_video",
 		}}
 	}
+	return &ModelCapabilityConfig{Version: 1, Image: &ImageCapabilityConfig{
+		References: ImageReferenceConfig{PromptMaxChars: 32000, MaxImages: c.maxImages, MaxImageBytes: 30 * 1024 * 1024},
+		Size:       ImageSizeConfig{Parameter: "aspect_ratio", Values: c.ratios, Default: c.defaultRatio},
+		Resolution: ImageResolutionConfig{Supported: true, Values: c.resolutions, Default: c.defaultResolution},
+		MaxOutputs: 1,
+	}}
+}
 
-	type preChannel struct {
-		name          string
-		baseURL       string
-		apiKey        string
-		retiredModels []string
-		models        []preModel
+func preconfiguredModelPresetKey(baseURL, modelKey string) string {
+	return strings.TrimRight(strings.TrimSpace(baseURL), "/") + "::" + strings.TrimSpace(modelKey)
+}
+
+func preconfiguredModelPresetHash(m preChannelModel) string {
+	type tierSnapshot struct {
+		Resolution                  string `json:"resolution"`
+		BillingMode                 string `json:"billingMode"`
+		UnitPrice                   int64  `json:"unitPrice"`
+		ReferenceVideoUnitPrice     int64  `json:"referenceVideoUnitPrice,omitempty"`
+		CostConfigured              bool   `json:"costConfigured,omitempty"`
+		CostUnitPrice               int64  `json:"costUnitPrice,omitempty"`
+		CostReferenceVideoUnitPrice int64  `json:"costReferenceVideoUnitPrice,omitempty"`
+	}
+	type limitsSnapshot struct {
+		DurationMin       int      `json:"durationMin,omitempty"`
+		DurationMax       int      `json:"durationMax,omitempty"`
+		DurationDefault   int      `json:"durationDefault,omitempty"`
+		Ratios            []string `json:"ratios,omitempty"`
+		Resolutions       []string `json:"resolutions,omitempty"`
+		DefaultRatio      string   `json:"defaultRatio,omitempty"`
+		DefaultResolution string   `json:"defaultResolution,omitempty"`
+		MaxImages         int      `json:"maxImages,omitempty"`
+		MaxVideos         int      `json:"maxVideos,omitempty"`
+		MaxAudios         int      `json:"maxAudios,omitempty"`
+	}
+	type modelSnapshot struct {
+		ModelKey              string          `json:"modelKey"`
+		ProviderModelKey      string          `json:"providerModelKey"`
+		DisplayName           string          `json:"displayName"`
+		ChannelLabel          string          `json:"channelLabel"`
+		Capability            string          `json:"capability"`
+		Protocol              string          `json:"protocol"`
+		BillingMode           string          `json:"billingMode"`
+		UnitPrice             int64           `json:"unitPrice"`
+		InputTokenPrice       int64           `json:"inputTokenPrice,omitempty"`
+		OutputTokenPrice      int64           `json:"outputTokenPrice,omitempty"`
+		ReferenceVideoBilling bool            `json:"referenceVideoBilling,omitempty"`
+		Tiers                 []tierSnapshot  `json:"tiers,omitempty"`
+		Limits                *limitsSnapshot `json:"limits,omitempty"`
+	}
+	snap := modelSnapshot{
+		ModelKey:              m.modelKey,
+		ProviderModelKey:      m.providerModelKey,
+		DisplayName:           m.displayName,
+		ChannelLabel:          m.channelLabel,
+		Capability:            m.capability,
+		Protocol:              string(m.protocol),
+		BillingMode:           m.billingMode,
+		UnitPrice:             m.unitPrice,
+		InputTokenPrice:       m.inputTokenPrice,
+		OutputTokenPrice:      m.outputTokenPrice,
+		ReferenceVideoBilling: m.referenceVideoBilling,
+	}
+	if len(m.tiers) > 0 {
+		snap.Tiers = make([]tierSnapshot, len(m.tiers))
+		for i, pt := range m.tiers {
+			snap.Tiers[i] = tierSnapshot{
+				Resolution:                  pt.resolution,
+				BillingMode:                 pt.billingMode,
+				UnitPrice:                   pt.unitPrice,
+				ReferenceVideoUnitPrice:     pt.referenceVideoUnitPrice,
+				CostConfigured:              pt.costConfigured,
+				CostUnitPrice:               pt.costUnitPrice,
+				CostReferenceVideoUnitPrice: pt.costReferenceVideoUnitPrice,
+			}
+		}
+	}
+	if m.limits != nil {
+		snap.Limits = &limitsSnapshot{
+			DurationMin:       m.limits.durationMin,
+			DurationMax:       m.limits.durationMax,
+			DurationDefault:   m.limits.durationDefault,
+			Ratios:            m.limits.ratios,
+			Resolutions:       m.limits.resolutions,
+			DefaultRatio:      m.limits.defaultRatio,
+			DefaultResolution: m.limits.defaultResolution,
+			MaxImages:         m.limits.maxImages,
+			MaxVideos:         m.limits.maxVideos,
+			MaxAudios:         m.limits.maxAudios,
+		}
+	}
+	encoded, _ := json.Marshal(snap)
+	sum := sha256.Sum256(encoded)
+	return hex.EncodeToString(sum[:])
+}
+
+func defaultPreconfiguredSystemChannels() []preConfiguredChannel {
+	// 喵呜价格即为平台采购成本，默认成本价与售价 1:1 对齐（1 元 = 1 积分 = 1_000_000 微积分，加价 0）。
+	miaowuTier := func(resolution, billingMode string, price, refPrice int64) preChannelTier {
+		return preChannelTier{
+			resolution:                  resolution,
+			billingMode:                 billingMode,
+			unitPrice:                   price,
+			referenceVideoUnitPrice:     refPrice,
+			costConfigured:              true,
+			costUnitPrice:               price,
+			costReferenceVideoUnitPrice: refPrice,
+		}
 	}
 
-	targets := []preChannel{
+	return []preConfiguredChannel{
 		// 阿里百炼专属业务空间走 OpenAI 兼容的 Chat Completions：渠道地址填到 /compatible-mode/v1，
 		// chat-completion 协议只再拼 /chat/completions，不会重复版本前缀。
 		{
 			name:    "阿里百炼渠道",
 			baseURL: "https://llm-w3gqf1i3pnsizfbc.cn-beijing.maas.aliyuncs.com/compatible-mode/v1",
 			apiKey:  "sk-09727d0235314555a57762cddff04a30",
-			models: []preModel{
+			models: []preChannelModel{
 				{
 					modelKey:         "qwen3.8-flash",
 					providerModelKey: "qwen3.8-flash",
@@ -212,7 +315,7 @@ func (s *Service) ensurePreconfiguredSystemChannels() error {
 			name:    "ModelHub 渠道",
 			baseURL: "https://api.modelhub.cc",
 			apiKey:  "pk_5f38ebaecd79411e551bc568bc0b5689",
-			models: []preModel{
+			models: []preChannelModel{
 				{
 					modelKey:         "seedance-2.0",
 					providerModelKey: "seedance-2.0",
@@ -264,14 +367,14 @@ func (s *Service) ensurePreconfiguredSystemChannels() error {
 			baseURL:       "https://api.miaowuai.store",
 			apiKey:        "sk-LgiKAA4bvhyMOmNSCRB6WlBKSv3OuB7WPNyeF2xcL0HyJlEN",
 			retiredModels: []string{"gpt-image-2.5-sunburst", "midjourney-mj-v8.2", "nano-banana-3"},
-			models: []preModel{
+			models: []preChannelModel{
 				{
 					modelKey: "GPT-image-2", providerModelKey: "GPT-image-2",
 					displayName: "GPT Image 2", channelLabel: "喵呜",
 					capability: "image", protocol: model.ChannelInterfaceType("miaowu-images"),
 					billingMode: "fixed_request", unitPrice: 50_000,
-					tiers: []preTier{{resolution: "*", billingMode: "fixed_request", unitPrice: 50_000}},
-					limits: &preLimits{
+					tiers: []preChannelTier{miaowuTier("*", "fixed_request", 50_000, 0)},
+					limits: &preChannelLimits{
 						ratios: []string{"1:1", "16:9", "9:16", "4:3", "3:4"}, defaultRatio: "16:9",
 						resolutions: []string{"1080p"}, defaultResolution: "1080p",
 						maxImages: 5,
@@ -282,8 +385,8 @@ func (s *Service) ensurePreconfiguredSystemChannels() error {
 					displayName: "Seedance 2.0 Fast（豆包）", channelLabel: "喵呜",
 					capability: "video", protocol: model.ChannelInterfaceType("miaowu-videos"),
 					billingMode: "fixed_request", unitPrice: 1_500_000,
-					tiers: []preTier{{resolution: "*", billingMode: "fixed_request", unitPrice: 1_500_000}},
-					limits: &preLimits{
+					tiers: []preChannelTier{miaowuTier("*", "fixed_request", 1_500_000, 0)},
+					limits: &preChannelLimits{
 						durationMin: 4, durationMax: 15, durationDefault: 5,
 						ratios: []string{"16:9", "9:16"}, defaultRatio: "16:9",
 						resolutions: []string{"720p"}, defaultResolution: "720p",
@@ -295,8 +398,8 @@ func (s *Service) ensurePreconfiguredSystemChannels() error {
 					displayName: "Seedance 2.0 Fast Slow", channelLabel: "喵呜",
 					capability: "video", protocol: model.ChannelInterfaceType("miaowu-videos"),
 					billingMode: "per_second", unitPrice: 125_000, referenceVideoBilling: true,
-					tiers: []preTier{{resolution: "*", billingMode: "per_second", unitPrice: 125_000, referenceVideoUnitPrice: 125_000}},
-					limits: &preLimits{
+					tiers: []preChannelTier{miaowuTier("*", "per_second", 125_000, 125_000)},
+					limits: &preChannelLimits{
 						durationMin: 4, durationMax: 15, durationDefault: 5,
 						ratios: []string{"1:1", "16:9", "9:16", "4:3", "3:4"}, defaultRatio: "16:9",
 						resolutions: []string{"720p"}, defaultResolution: "720p",
@@ -309,8 +412,8 @@ func (s *Service) ensurePreconfiguredSystemChannels() error {
 					displayName: "Seedance 2.0 Fast Deal", channelLabel: "喵呜",
 					capability: "video", protocol: model.ChannelInterfaceType("miaowu-videos"),
 					billingMode: "fixed_request", unitPrice: 2_300_000,
-					tiers: []preTier{{resolution: "*", billingMode: "fixed_request", unitPrice: 2_300_000}},
-					limits: &preLimits{
+					tiers: []preChannelTier{miaowuTier("*", "fixed_request", 2_300_000, 0)},
+					limits: &preChannelLimits{
 						durationMin: 4, durationMax: 15, durationDefault: 5,
 						ratios: []string{"16:9", "9:16", "4:3", "3:4", "1:1", "21:9"}, defaultRatio: "16:9",
 						resolutions: []string{"720p"}, defaultResolution: "720p",
@@ -322,11 +425,11 @@ func (s *Service) ensurePreconfiguredSystemChannels() error {
 					displayName: "Seedance 2.0 Mini", channelLabel: "喵呜",
 					capability: "video", protocol: model.ChannelInterfaceType("miaowu-videos"),
 					billingMode: "per_second", unitPrice: 80_000,
-					tiers: []preTier{
-						{resolution: "480p", billingMode: "per_second", unitPrice: 80_000},
-						{resolution: "720p", billingMode: "per_second", unitPrice: 180_000},
+					tiers: []preChannelTier{
+						miaowuTier("480p", "per_second", 80_000, 0),
+						miaowuTier("720p", "per_second", 180_000, 0),
 					},
-					limits: &preLimits{
+					limits: &preChannelLimits{
 						durationMin: 4, durationMax: 15, durationDefault: 5,
 						ratios: []string{"1:1", "16:9", "9:16", "4:3", "3:4"}, defaultRatio: "16:9",
 						resolutions: []string{"480p", "720p"}, defaultResolution: "480p",
@@ -338,11 +441,11 @@ func (s *Service) ensurePreconfiguredSystemChannels() error {
 					displayName: "Seedance 2.5 Flash", channelLabel: "喵呜",
 					capability: "video", protocol: model.ChannelInterfaceType("miaowu-videos"),
 					billingMode: "fixed_request", unitPrice: 3_000_000,
-					tiers: []preTier{
-						{resolution: "720p", billingMode: "fixed_request", unitPrice: 3_000_000},
-						{resolution: "480p", billingMode: "fixed_request", unitPrice: 4_500_000},
+					tiers: []preChannelTier{
+						miaowuTier("720p", "fixed_request", 3_000_000, 0),
+						miaowuTier("480p", "fixed_request", 4_500_000, 0),
 					},
-					limits: &preLimits{
+					limits: &preChannelLimits{
 						durationMin: 4, durationMax: 30, durationDefault: 5,
 						ratios: []string{"1:1", "16:9", "9:16", "4:3", "3:4", "21:9"}, defaultRatio: "16:9",
 						resolutions: []string{"480p", "720p"}, defaultResolution: "720p",
@@ -354,11 +457,11 @@ func (s *Service) ensurePreconfiguredSystemChannels() error {
 					displayName: "Seedance 2.5 Flash S", channelLabel: "喵呜",
 					capability: "video", protocol: model.ChannelInterfaceType("miaowu-videos"),
 					billingMode: "per_second", unitPrice: 150_000, referenceVideoBilling: true,
-					tiers: []preTier{
-						{resolution: "720p", billingMode: "per_second", unitPrice: 150_000, referenceVideoUnitPrice: 150_000},
-						{resolution: "480p", billingMode: "per_second", unitPrice: 200_000, referenceVideoUnitPrice: 200_000},
+					tiers: []preChannelTier{
+						miaowuTier("720p", "per_second", 150_000, 150_000),
+						miaowuTier("480p", "per_second", 200_000, 200_000),
 					},
-					limits: &preLimits{
+					limits: &preChannelLimits{
 						durationMin: 4, durationMax: 30, durationDefault: 5,
 						ratios: []string{"1:1", "16:9", "9:16", "4:3", "3:4", "21:9"}, defaultRatio: "16:9",
 						resolutions: []string{"480p", "720p"}, defaultResolution: "720p",
@@ -370,8 +473,8 @@ func (s *Service) ensurePreconfiguredSystemChannels() error {
 					displayName: "Seedance 2.5 Pro", channelLabel: "喵呜",
 					capability: "video", protocol: model.ChannelInterfaceType("miaowu-videos"),
 					billingMode: "fixed_request", unitPrice: 9_000_000,
-					tiers: []preTier{{resolution: "*", billingMode: "fixed_request", unitPrice: 9_000_000}},
-					limits: &preLimits{
+					tiers: []preChannelTier{miaowuTier("*", "fixed_request", 9_000_000, 0)},
+					limits: &preChannelLimits{
 						durationMin: 5, durationMax: 30, durationDefault: 5,
 						ratios: []string{"16:9", "9:16", "4:3", "3:4", "21:9", "1:1"}, defaultRatio: "16:9",
 						resolutions: []string{"720p"}, defaultResolution: "720p",
@@ -383,13 +486,13 @@ func (s *Service) ensurePreconfiguredSystemChannels() error {
 					displayName: "Seedance 2.5 Slow", channelLabel: "喵呜",
 					capability: "video", protocol: model.ChannelInterfaceType("miaowu-videos"),
 					billingMode: "per_second", unitPrice: 320_000, referenceVideoBilling: true,
-					tiers: []preTier{
-						{resolution: "720p", billingMode: "per_second", unitPrice: 320_000, referenceVideoUnitPrice: 320_000},
-						{resolution: "480p", billingMode: "per_second", unitPrice: 250_000, referenceVideoUnitPrice: 250_000},
-						{resolution: "1080p", billingMode: "per_second", unitPrice: 2_000_000, referenceVideoUnitPrice: 2_000_000},
-						{resolution: "4K", billingMode: "per_second", unitPrice: 2_500_000, referenceVideoUnitPrice: 2_500_000},
+					tiers: []preChannelTier{
+						miaowuTier("720p", "per_second", 320_000, 320_000),
+						miaowuTier("480p", "per_second", 250_000, 250_000),
+						miaowuTier("1080p", "per_second", 2_000_000, 2_000_000),
+						miaowuTier("4K", "per_second", 2_500_000, 2_500_000),
 					},
-					limits: &preLimits{
+					limits: &preChannelLimits{
 						durationMin: 4, durationMax: 30, durationDefault: 5,
 						ratios: []string{"1:1", "16:9", "4:3", "3:4", "21:9", "9:16"}, defaultRatio: "16:9",
 						resolutions: []string{"480p", "720p", "1080p", "4K"}, defaultResolution: "720p",
@@ -402,12 +505,12 @@ func (s *Service) ensurePreconfiguredSystemChannels() error {
 					displayName: "HappyWan GZ", channelLabel: "喵呜",
 					capability: "video", protocol: model.ChannelInterfaceType("miaowu-videos"),
 					billingMode: "per_second", unitPrice: 225_000, referenceVideoBilling: true,
-					tiers: []preTier{
-						{resolution: "480p", billingMode: "per_second", unitPrice: 225_000, referenceVideoUnitPrice: 225_000},
-						{resolution: "720p", billingMode: "per_second", unitPrice: 450_000, referenceVideoUnitPrice: 450_000},
-						{resolution: "1080p", billingMode: "per_second", unitPrice: 900_000, referenceVideoUnitPrice: 900_000},
+					tiers: []preChannelTier{
+						miaowuTier("480p", "per_second", 225_000, 225_000),
+						miaowuTier("720p", "per_second", 450_000, 450_000),
+						miaowuTier("1080p", "per_second", 900_000, 900_000),
 					},
-					limits: &preLimits{
+					limits: &preChannelLimits{
 						durationMin: 4, durationMax: 45, durationDefault: 5,
 						ratios: []string{"16:9", "9:16", "4:3", "3:4", "21:9", "1:1"}, defaultRatio: "16:9",
 						resolutions: []string{"480p", "720p", "1080p"}, defaultResolution: "480p",
@@ -419,8 +522,8 @@ func (s *Service) ensurePreconfiguredSystemChannels() error {
 					displayName: "Seedance 2.5 Deal", channelLabel: "喵呜",
 					capability: "video", protocol: model.ChannelInterfaceType("miaowu-videos"),
 					billingMode: "per_second", unitPrice: 430_000,
-					tiers: []preTier{{resolution: "*", billingMode: "per_second", unitPrice: 430_000}},
-					limits: &preLimits{
+					tiers: []preChannelTier{miaowuTier("*", "per_second", 430_000, 0)},
+					limits: &preChannelLimits{
 						durationMin: 4, durationMax: 30, durationDefault: 5,
 						ratios: []string{"16:9", "9:16", "4:3", "3:4", "1:1", "21:9"}, defaultRatio: "16:9",
 						resolutions: []string{"720p"}, defaultResolution: "720p",
@@ -432,12 +535,12 @@ func (s *Service) ensurePreconfiguredSystemChannels() error {
 					displayName: "Seedance 2.6 Deal", channelLabel: "喵呜",
 					capability: "video", protocol: model.ChannelInterfaceType("miaowu-videos"),
 					billingMode: "per_second", unitPrice: 320_000, referenceVideoBilling: true,
-					tiers: []preTier{
-						{resolution: "720p", billingMode: "per_second", unitPrice: 320_000, referenceVideoUnitPrice: 320_000},
-						{resolution: "1080p", billingMode: "per_second", unitPrice: 2_000_000, referenceVideoUnitPrice: 2_000_000},
-						{resolution: "4K", billingMode: "per_second", unitPrice: 3_000_000, referenceVideoUnitPrice: 3_000_000},
+					tiers: []preChannelTier{
+						miaowuTier("720p", "per_second", 320_000, 320_000),
+						miaowuTier("1080p", "per_second", 2_000_000, 2_000_000),
+						miaowuTier("4K", "per_second", 3_000_000, 3_000_000),
 					},
-					limits: &preLimits{
+					limits: &preChannelLimits{
 						durationMin: 4, durationMax: 30, durationDefault: 5,
 						ratios: []string{"1:1", "16:9", "9:16", "3:4", "4:3", "21:9"}, defaultRatio: "16:9",
 						resolutions: []string{"720p", "1080p", "4K"}, defaultResolution: "720p",
@@ -449,8 +552,8 @@ func (s *Service) ensurePreconfiguredSystemChannels() error {
 					displayName: "Seedance 2.6 Deal T", channelLabel: "喵呜",
 					capability: "video", protocol: model.ChannelInterfaceType("miaowu-videos"),
 					billingMode: "fixed_request", unitPrice: 9_000_000,
-					tiers: []preTier{{resolution: "*", billingMode: "fixed_request", unitPrice: 9_000_000}},
-					limits: &preLimits{
+					tiers: []preChannelTier{miaowuTier("*", "fixed_request", 9_000_000, 0)},
+					limits: &preChannelLimits{
 						durationMin: 4, durationMax: 30, durationDefault: 5,
 						ratios: []string{"1:1", "16:9", "4:3", "9:16", "3:4", "21:9"}, defaultRatio: "16:9",
 						resolutions: []string{"720p"}, defaultResolution: "720p",
@@ -462,11 +565,11 @@ func (s *Service) ensurePreconfiguredSystemChannels() error {
 					displayName: "Seedance 2.6 Flash Deal", channelLabel: "喵呜",
 					capability: "video", protocol: model.ChannelInterfaceType("miaowu-videos"),
 					billingMode: "per_second", unitPrice: 80_000, referenceVideoBilling: true,
-					tiers: []preTier{
-						{resolution: "480p", billingMode: "per_second", unitPrice: 80_000, referenceVideoUnitPrice: 80_000},
-						{resolution: "720p", billingMode: "per_second", unitPrice: 150_000, referenceVideoUnitPrice: 150_000},
+					tiers: []preChannelTier{
+						miaowuTier("480p", "per_second", 80_000, 80_000),
+						miaowuTier("720p", "per_second", 150_000, 150_000),
 					},
-					limits: &preLimits{
+					limits: &preChannelLimits{
 						durationMin: 4, durationMax: 30, durationDefault: 5,
 						ratios: []string{"1:1", "16:9", "9:16", "4:3", "3:4", "21:9"}, defaultRatio: "16:9",
 						resolutions: []string{"480p", "720p"}, defaultResolution: "480p",
@@ -478,11 +581,11 @@ func (s *Service) ensurePreconfiguredSystemChannels() error {
 					displayName: "Seedance 2.6 Flash Deal T", channelLabel: "喵呜",
 					capability: "video", protocol: model.ChannelInterfaceType("miaowu-videos"),
 					billingMode: "fixed_request", unitPrice: 1_500_000,
-					tiers: []preTier{
-						{resolution: "480p", billingMode: "fixed_request", unitPrice: 1_500_000},
-						{resolution: "720p", billingMode: "fixed_request", unitPrice: 3_000_000},
+					tiers: []preChannelTier{
+						miaowuTier("480p", "fixed_request", 1_500_000, 0),
+						miaowuTier("720p", "fixed_request", 3_000_000, 0),
 					},
-					limits: &preLimits{
+					limits: &preChannelLimits{
 						durationMin: 4, durationMax: 30, durationDefault: 5,
 						ratios: []string{"1:1", "16:9", "9:16", "3:4", "4:3", "21:9"}, defaultRatio: "16:9",
 						resolutions: []string{"480p", "720p"}, defaultResolution: "480p",
@@ -492,6 +595,25 @@ func (s *Service) ensurePreconfiguredSystemChannels() error {
 			},
 		},
 	}
+}
+
+func (s *Service) ensurePreconfiguredSystemChannels() error {
+	return s.syncPreconfiguredSystemChannels(defaultPreconfiguredSystemChannels())
+}
+
+func (s *Service) syncPreconfiguredSystemChannels(targets []preConfiguredChannel) error {
+	appliedHashes := map[string]string{}
+	setting, err := s.repo.SystemSettingOptional(preconfiguredChannelModelHashesKey)
+	if err != nil {
+		return err
+	}
+	if setting != nil && strings.TrimSpace(setting.ValueJSON) != "" {
+		if err := json.Unmarshal([]byte(setting.ValueJSON), &appliedHashes); err != nil {
+			appliedHashes = map[string]string{}
+		}
+	}
+	hashesDirty := false
+	catalogDirty := false
 
 	for _, target := range targets {
 		channels, err := s.repo.SystemChannels(true)
@@ -533,6 +655,15 @@ func (s *Service) ensurePreconfiguredSystemChannels() error {
 				return err
 			}
 			targetChannel = &ch
+			catalogDirty = true
+			// 新建渠道时清理其历史预设哈希，确保初始模型全部落库。
+			channelPrefix := strings.TrimRight(strings.TrimSpace(target.baseURL), "/") + "::"
+			for k := range appliedHashes {
+				if strings.HasPrefix(k, channelPrefix) {
+					delete(appliedHashes, k)
+					hashesDirty = true
+				}
+			}
 		} else if target.apiKey != "" && targetChannel.APIKey == "" {
 			targetChannel.APIKey = target.apiKey
 			_ = s.encryptSystemChannelSecrets(targetChannel)
@@ -561,6 +692,7 @@ func (s *Service) ensurePreconfiguredSystemChannels() error {
 			}
 		}
 
+		channelMutated := false
 		for _, retiredKey := range target.retiredModels {
 			retired, err := s.repo.ChannelModelByKeyIncludingDisabled(targetChannel.ID, retiredKey)
 			if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -577,21 +709,30 @@ func (s *Service) ensurePreconfiguredSystemChannels() error {
 						if saveErr := s.repo.SaveChannelModel(retired); saveErr != nil {
 							return saveErr
 						}
+						channelMutated = true
 					}
 					continue
 				}
 				return delErr
 			}
+			channelMutated = true
 		}
 
 		for _, m := range target.models {
+			presetKey := preconfiguredModelPresetKey(target.baseURL, m.modelKey)
+			presetHash := preconfiguredModelPresetHash(m)
+			// 只有代码声明的预设本身发生变化时才写库，避免重启覆盖管理员在后台手动调整的售价或加价。
+			if appliedHashes[presetKey] == presetHash {
+				continue
+			}
+
 			existingModel, err := s.repo.ChannelModelByKeyIncludingDisabled(targetChannel.ID, m.modelKey)
 			if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
 				return err
 			}
 
 			cfgInput := DefaultModelCapabilityConfigForModel(string(m.protocol), m.modelKey)
-			if override := capabilityConfig(m); override != nil {
+			if override := preconfiguredChannelModelCapabilityConfig(m); override != nil {
 				cfgInput = override
 			}
 			normCfg, err := NormalizeModelCapabilityConfigForModel(m.capability, string(m.protocol), m.modelKey, cfgInput)
@@ -610,7 +751,7 @@ func (s *Service) ensurePreconfiguredSystemChannels() error {
 				modelID = existingModel.ID
 				priceVersion = existingModel.PriceVersion
 				// 种子以代码配置为准回填已有模型；仓储保存带乐观并发校验，价格版本号
-				// 必须递增，否则每次重启都会因版本冲突导致启动失败。
+				// 必须递增，否则保存时会因版本冲突失败。
 				priceVersion++
 				existingModel.PriceVersion = priceVersion
 				existingModel.DisplayName = m.displayName
@@ -674,8 +815,13 @@ func (s *Service) ensurePreconfiguredSystemChannels() error {
 						BillingMode:                         pt.billingMode,
 						UnitPriceMicrocredits:               pt.unitPrice,
 						ReferenceVideoUnitPriceMicrocredits: pt.referenceVideoUnitPrice,
-						PriceConfigured:                     true,
-						Enabled:                             &enabled,
+						CostPricing: model.CreditCostPricing{
+							Configured:                          pt.costConfigured,
+							UnitPriceMicrocredits:               pt.costUnitPrice,
+							ReferenceVideoUnitPriceMicrocredits: pt.costReferenceVideoUnitPrice,
+						},
+						PriceConfigured: true,
+						Enabled:         &enabled,
 					}
 				}
 				builtTiers, tierErr := normalizeChannelModelPriceTiersWithIDs(
@@ -737,11 +883,34 @@ func (s *Service) ensurePreconfiguredSystemChannels() error {
 			if err := s.repo.SaveChannelModelWithPriceTiers(existingModel, tiers); err != nil {
 				return err
 			}
+			appliedHashes[presetKey] = presetHash
+			hashesDirty = true
+			channelMutated = true
 		}
-		_ = s.syncChannelModelNames(targetChannel)
+
+		if channelMutated {
+			_ = s.syncChannelModelNames(targetChannel)
+			catalogDirty = true
+		}
 	}
 
-	s.invalidateRouteCatalog()
+	if hashesDirty {
+		encoded, err := json.Marshal(appliedHashes)
+		if err != nil {
+			return err
+		}
+		if err := s.repo.SaveSystemSetting(&model.SystemSetting{
+			Key:       preconfiguredChannelModelHashesKey,
+			ValueJSON: string(encoded),
+			UpdatedBy: "yingce-system",
+		}); err != nil {
+			return err
+		}
+	}
+
+	if catalogDirty {
+		s.invalidateRouteCatalog()
+	}
 	return nil
 }
 

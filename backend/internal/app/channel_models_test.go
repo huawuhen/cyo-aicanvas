@@ -313,6 +313,9 @@ func TestEnsurePreconfiguredSystemChannelsSyncsMiaowuModelsAndRetiresLegacy(t *t
 	if gptImage2.BillingMode != "fixed_request" || gptImage2.UnitPriceMicrocredits != 50_000 || len(gptImage2.PriceTiers) != 1 || gptImage2.PriceTiers[0].UnitPriceMicrocredits != 50_000 {
 		t.Fatalf("GPT-image-2 pricing = mode:%s unit:%d tiers:%+v", gptImage2.BillingMode, gptImage2.UnitPriceMicrocredits, gptImage2.PriceTiers)
 	}
+	if !gptImage2.PriceTiers[0].CostPricing.Configured || gptImage2.PriceTiers[0].CostPricing.UnitPriceMicrocredits != 50_000 {
+		t.Fatalf("GPT-image-2 costPricing = %+v, want configured 50_000", gptImage2.PriceTiers[0].CostPricing)
+	}
 	imgCfg, err := DecodeModelCapabilityConfig(gptImage2.CapabilityConfigJSON)
 	if err != nil || imgCfg == nil || imgCfg.Image == nil {
 		t.Fatalf("GPT-image-2 capability decode error = %v", err)
@@ -329,19 +332,157 @@ func TestEnsurePreconfiguredSystemChannelsSyncsMiaowuModelsAndRetiresLegacy(t *t
 	if len(flash.PriceTiers) != 2 {
 		t.Fatalf("seedance-2.5-flash tiers = %d, want 2", len(flash.PriceTiers))
 	}
-	if tier := channelModelPriceTierForIntent(flash, ModelRequestIntent{Capability: "video", Options: map[string]any{"vquality": "480p"}}); tier == nil || tier.UnitPriceMicrocredits != 4_500_000 {
-		t.Fatalf("seedance-2.5-flash 480p tier = %+v, want 4_500_000", tier)
+	if tier := channelModelPriceTierForIntent(flash, ModelRequestIntent{Capability: "video", Options: map[string]any{"vquality": "480p"}}); tier == nil || tier.UnitPriceMicrocredits != 4_500_000 || !tier.CostPricing.Configured || tier.CostPricing.UnitPriceMicrocredits != 4_500_000 {
+		t.Fatalf("seedance-2.5-flash 480p tier = %+v, want sale/cost 4_500_000", tier)
 	}
-	if tier := channelModelPriceTierForIntent(flash, ModelRequestIntent{Capability: "video", Options: map[string]any{"vquality": "720p"}}); tier == nil || tier.UnitPriceMicrocredits != 3_000_000 {
-		t.Fatalf("seedance-2.5-flash 720p tier = %+v, want 3_000_000", tier)
+	if tier := channelModelPriceTierForIntent(flash, ModelRequestIntent{Capability: "video", Options: map[string]any{"vquality": "720p"}}); tier == nil || tier.UnitPriceMicrocredits != 3_000_000 || !tier.CostPricing.Configured || tier.CostPricing.UnitPriceMicrocredits != 3_000_000 {
+		t.Fatalf("seedance-2.5-flash 720p tier = %+v, want sale/cost 3_000_000", tier)
 	}
 
 	deal26 := byKey["seedance-2.6-deal"]
 	if !deal26.ReferenceVideoBilling || deal26.BillingMode != "per_second" || len(deal26.PriceTiers) != 3 {
 		t.Fatalf("seedance-2.6-deal = ref:%v mode:%s tiers:%d", deal26.ReferenceVideoBilling, deal26.BillingMode, len(deal26.PriceTiers))
 	}
-	if tier := channelModelPriceTierForIntent(deal26, ModelRequestIntent{Capability: "video", Options: map[string]any{"vquality": "4K"}}); tier == nil || tier.UnitPriceMicrocredits != 3_000_000 || tier.ReferenceVideoUnitPriceMicrocredits != 3_000_000 {
-		t.Fatalf("seedance-2.6-deal 4K tier = %+v, want 3_000_000", tier)
+	if tier := channelModelPriceTierForIntent(deal26, ModelRequestIntent{Capability: "video", Options: map[string]any{"vquality": "4K"}}); tier == nil || tier.UnitPriceMicrocredits != 3_000_000 || tier.ReferenceVideoUnitPriceMicrocredits != 3_000_000 || !tier.CostPricing.Configured || tier.CostPricing.UnitPriceMicrocredits != 3_000_000 || tier.CostPricing.ReferenceVideoUnitPriceMicrocredits != 3_000_000 {
+		t.Fatalf("seedance-2.6-deal 4K tier = %+v, want sale/cost 3_000_000", tier)
+	}
+
+	// Verify applied preset hashes were persisted for legacy instance upgrade.
+	hashSetting, err := svc.repo.SystemSettingOptional(preconfiguredChannelModelHashesKey)
+	if err != nil || hashSetting == nil || hashSetting.ValueJSON == "" {
+		t.Fatalf("expected preset hash setting to be persisted, got setting=%+v err=%v", hashSetting, err)
+	}
+}
+
+func TestEnsurePreconfiguredSystemChannelsPreservesAdminPriceEditsAndAppliesHashUpdates(t *testing.T) {
+	svc, db := newChannelModelTestService(t)
+	admin := &model.User{ID: "admin", Role: model.UserRoleAdmin}
+
+	// Step 1: initial sync on a clean DB writes presets and persists hashes.
+	if err := svc.EnsureSystemChannelModels(); err != nil {
+		t.Fatalf("initial EnsureSystemChannelModels() error = %v", err)
+	}
+
+	channels, err := svc.repo.SystemChannels(true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var miaowuChannel model.ModelChannel
+	for _, ch := range channels {
+		if ch.BaseURL == "https://api.miaowuai.store" {
+			miaowuChannel = ch
+			break
+		}
+	}
+	if miaowuChannel.ID == "" {
+		t.Fatal("miaowu channel not found")
+	}
+
+	gptImage2, err := svc.repo.ChannelModelByKeyIncludingDisabled(miaowuChannel.ID, "GPT-image-2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	newSale := int64(60_000)
+	if updated, err := svc.RepriceAdminChannelModels(admin, miaowuChannel.ID, []ChannelModelRepriceRequest{{
+		ModelID:      gptImage2.ID,
+		PriceVersion: gptImage2.PriceVersion,
+		PriceTiers: []ChannelModelTierRepriceRequest{{
+			ID:           gptImage2.PriceTiers[0].ID,
+			PriceVersion: gptImage2.PriceTiers[0].PriceVersion,
+			Prices:       map[string]*int64{"unitPriceMicrocredits": &newSale},
+		}},
+	}}); err != nil || updated != 1 {
+		t.Fatalf("RepriceAdminChannelModels() = %d, err = %v", updated, err)
+	}
+
+	// Step 2: restart with unchanged code presets must NOT overwrite the admin's sale price edit.
+	if err := svc.EnsureSystemChannelModels(); err != nil {
+		t.Fatalf("restart EnsureSystemChannelModels() error = %v", err)
+	}
+	afterRestart, err := svc.repo.ChannelModelByKeyIncludingDisabled(miaowuChannel.ID, "GPT-image-2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if afterRestart.UnitPriceMicrocredits != 60_000 || len(afterRestart.PriceTiers) != 1 || afterRestart.PriceTiers[0].UnitPriceMicrocredits != 60_000 {
+		t.Fatalf("admin sale price overwritten on restart: unit=%d tiers=%+v", afterRestart.UnitPriceMicrocredits, afterRestart.PriceTiers)
+	}
+	if !afterRestart.PriceTiers[0].CostPricing.Configured || afterRestart.PriceTiers[0].CostPricing.UnitPriceMicrocredits != 50_000 {
+		t.Fatalf("cost pricing lost on restart: %+v", afterRestart.PriceTiers[0].CostPricing)
+	}
+
+	// Step 3: when a code preset changes for one model, only that model updates while another model's admin edit stays intact.
+	customV1 := []preConfiguredChannel{{
+		name:    "自定义测试渠道",
+		baseURL: "https://custom-hash.example.invalid",
+		models: []preChannelModel{
+			{
+				modelKey: "model-a", providerModelKey: "model-a", displayName: "Model A", channelLabel: "测试",
+				capability: "image", protocol: model.ChannelInterfaceOpenAIImage, billingMode: "fixed_request", unitPrice: 100_000,
+				tiers:  []preChannelTier{{resolution: "*", billingMode: "fixed_request", unitPrice: 100_000, costConfigured: true, costUnitPrice: 100_000}},
+				limits: &preChannelLimits{ratios: []string{"1:1"}, defaultRatio: "1:1", resolutions: []string{"1080p"}, defaultResolution: "1080p", maxImages: 1},
+			},
+			{
+				modelKey: "model-b", providerModelKey: "model-b", displayName: "Model B", channelLabel: "测试",
+				capability: "image", protocol: model.ChannelInterfaceOpenAIImage, billingMode: "fixed_request", unitPrice: 200_000,
+				tiers:  []preChannelTier{{resolution: "*", billingMode: "fixed_request", unitPrice: 200_000, costConfigured: true, costUnitPrice: 200_000}},
+				limits: &preChannelLimits{ratios: []string{"1:1"}, defaultRatio: "1:1", resolutions: []string{"1080p"}, defaultResolution: "1080p", maxImages: 1},
+			},
+		},
+	}}
+	if err := svc.syncPreconfiguredSystemChannels(customV1); err != nil {
+		t.Fatalf("customV1 sync error = %v", err)
+	}
+	var customCh model.ModelChannel
+	if err := db.First(&customCh, "base_url = ?", "https://custom-hash.example.invalid").Error; err != nil {
+		t.Fatal(err)
+	}
+	modelB, err := svc.repo.ChannelModelByKeyIncludingDisabled(customCh.ID, "model-b")
+	if err != nil {
+		t.Fatal(err)
+	}
+	modelBCfg, _ := DecodeModelCapabilityConfig(modelB.CapabilityConfigJSON)
+	enabled := true
+	if _, err := svc.SaveAdminChannelModel(admin, customCh.ID, modelB.ID, ChannelModelRequest{
+		ExpectedUpdatedAt: modelB.UpdatedAt, ExpectedPriceVersion: modelB.PriceVersion,
+		ModelKey: "model-b", ProviderModelKey: "model-b", DisplayName: "Model B", ChannelLabel: "测试",
+		Capability: "image", Protocol: string(model.ChannelInterfaceOpenAIImage), CapabilityConfig: modelBCfg, Enabled: &enabled,
+		PriceTiers: []ChannelModelPriceTierRequest{{
+			Resolution: "*", BillingMode: "fixed_request", UnitPriceMicrocredits: 250_000,
+			CostPricing: model.CreditCostPricing{Configured: true, UnitPriceMicrocredits: 200_000}, PriceConfigured: true, Enabled: &enabled,
+		}},
+	}); err != nil {
+		t.Fatalf("admin edit model-b error = %v", err)
+	}
+
+	customV2 := []preConfiguredChannel{{
+		name:    "自定义测试渠道",
+		baseURL: "https://custom-hash.example.invalid",
+		models: []preChannelModel{
+			{
+				modelKey: "model-a", providerModelKey: "model-a", displayName: "Model A v2", channelLabel: "测试",
+				capability: "image", protocol: model.ChannelInterfaceOpenAIImage, billingMode: "fixed_request", unitPrice: 120_000,
+				tiers:  []preChannelTier{{resolution: "*", billingMode: "fixed_request", unitPrice: 120_000, costConfigured: true, costUnitPrice: 120_000}},
+				limits: &preChannelLimits{ratios: []string{"1:1"}, defaultRatio: "1:1", resolutions: []string{"1080p"}, defaultResolution: "1080p", maxImages: 1},
+			},
+			customV1[0].models[1],
+		},
+	}}
+	if err := svc.syncPreconfiguredSystemChannels(customV2); err != nil {
+		t.Fatalf("customV2 sync error = %v", err)
+	}
+	gotA, err := svc.repo.ChannelModelByKeyIncludingDisabled(customCh.ID, "model-a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if gotA.UnitPriceMicrocredits != 120_000 || gotA.DisplayName != "Model A v2" || gotA.PriceTiers[0].CostPricing.UnitPriceMicrocredits != 120_000 {
+		t.Fatalf("changed preset model-a was not updated: %+v", gotA)
+	}
+	gotB, err := svc.repo.ChannelModelByKeyIncludingDisabled(customCh.ID, "model-b")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if gotB.UnitPriceMicrocredits != 250_000 || gotB.PriceTiers[0].UnitPriceMicrocredits != 250_000 {
+		t.Fatalf("unchanged preset model-b lost admin edit: unit=%d tiers=%+v", gotB.UnitPriceMicrocredits, gotB.PriceTiers)
 	}
 }
 
