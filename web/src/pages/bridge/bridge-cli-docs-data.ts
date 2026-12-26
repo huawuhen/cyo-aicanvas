@@ -75,7 +75,7 @@ export const CLI_EXIT_CODES: Array<{ code: string; meaning: string; action: stri
     { code: "0", meaning: "执行成功", action: "正常读取标准输出（JSON 或表格）" },
     { code: "1", meaning: "常规运行错误", action: "检查网络连通性、服务端报错或本地文件路径" },
     { code: "2", meaning: "参数或 JSON 语法错误", action: "检查必填参数、枚举值或批量 ops.json 格式" },
-    { code: "3", meaning: "未绑定或设备凭证失效", action: "执行 yc login --server <影策域名> 重新绑定（accessToken 过期会自动 Ed25519 刷新）" },
+    { code: "3", meaning: "未绑定或设备凭证失效", action: "执行 yc login --server <创优域名> 重新绑定（accessToken 过期会自动 Ed25519 刷新）" },
     { code: "4", meaning: "409 画布版本冲突", action: "重新执行 yc canvas get --summary --json 读取最新 revision 后合并再写" },
     { code: "5", meaning: "积分余额不足", action: "执行 yc account balance 查看余额，提醒用户充值后再继续" },
 ];
@@ -87,7 +87,7 @@ export const CLI_DOMAINS: CliDomainMeta[] = [
     { id: "resource", label: "资源与素材", description: "列出、查看、下载云端媒体资源，上传本地图片/视频/音频，以及浏览素材库摘要。" },
     { id: "model_task", label: "模型与任务", description: "动态检索账号可用文本/图片/视频模型、查看实时参数约束 Schema、轮询阻塞等待任务完成。" },
     { id: "skill_mcp", label: "Skill 与 MCP", description: "一键安装多文件 Agent Skill Pack、探测本机 Agent 状态、启动或自动配置 stdio MCP。" },
-    { id: "daemon", label: "信任与守护进程", description: "配置本机授权目录与 Shell 确认模式，启动后台长连接让云端影策 Agent 调度本机。" },
+    { id: "daemon", label: "信任与守护进程", description: "配置本机授权目录与 Shell 确认模式，启动后台长连接让云端创优 Agent 调度本机。" },
 ];
 
 export const MCP_TOOLS_LIST: McpToolDoc[] = [
@@ -141,10 +141,10 @@ yc skill status`,
     }
   }
 }`,
-        verifyPrompt: "帮我检查当前影策账号信息和积分余额，并列出最近 5 个画布。",
+        verifyPrompt: "帮我检查当前创优账号信息和积分余额，并列出最近 5 个画布。",
         tips: [
             "新开一个 Claude Code 会话后，Claude 会自动发现 ~/.claude/skills/yingce-bridge/SKILL.md 和 18 个 yingce_* MCP 工具。",
-            "桌面端用户也可以直接在「影策 Bridge 桌面端 → Agent 与 CLI 接入」里点击 Claude Code 卡片的「安装 Skill」与「配置 MCP」。",
+            "桌面端用户也可以直接在「创优 Bridge 桌面端 → Agent 与 CLI 接入」里点击 Claude Code 卡片的「安装 Skill」与「配置 MCP」。",
         ],
     },
     {
@@ -200,7 +200,7 @@ yc mcp-config`,
     }
   }
 }`,
-        verifyPrompt: "在影策新建一个标题为「第1集分镜试验」的画布，并添加 3 个相连的镜头节点。",
+        verifyPrompt: "在创优新建一个标题为「第1集分镜试验」的画布，并添加 3 个相连的镜头节点。",
         tips: ["macOS GUI 启动的 Cursor 有时不继承 zsh 的 ~/.local/bin PATH，建议通过 yc mcp-config --install cursor 写入绝对路径。", "修改 ~/.cursor/mcp.json 后，在 Cursor Settings → MCP 点击刷新按钮即可载入全部 18 个工具。"],
     },
     {
@@ -229,7 +229,7 @@ yc skill status`,
     }
   }
 }`,
-        verifyPrompt: "检查影策账号余额，查询当前可用的视频模型 schema，并读取默认画布摘要。",
+        verifyPrompt: "检查创优账号余额，查询当前可用的视频模型 schema，并读取默认画布摘要。",
         tips: ["Antigravity 会先加载 SKILL.md（仅约 1KB），遇到画布编排、短剧或排障需求时再按需读取 references/*.md，显著节省上下文。"],
     },
     {
@@ -284,8 +284,8 @@ CID=$(yc canvas create --title "自动化分镜板" --use -q)
 
 # 3. 批量原子提交节点（stdin 管道传入）
 cat ops.json | yc canvas batch "$CID" --file - --json`,
-        verifyPrompt: "使用 yc --json 检查影策余额，读取我的画布列表，并把最近画布的摘要输出成表格。",
-        tips: ["任何支持执行 shell 命令的 Agent 只要装上 ~/.openclaw/skills/yingce-bridge/ 即可开箱操控全套影策工作台。", '如果 Agent 自身支持 MCP，只需将其 stdio command 指向 yingce-bridge、args 设为 ["mcp"] 即可获得 18 个原生工具。'],
+        verifyPrompt: "使用 yc --json 检查创优余额，读取我的画布列表，并把最近画布的摘要输出成表格。",
+        tips: ["任何支持执行 shell 命令的 Agent 只要装上 ~/.openclaw/skills/yingce-bridge/ 即可开箱操控全套创优工作台。", '如果 Agent 自身支持 MCP，只需将其 stdio command 指向 yingce-bridge、args 设为 ["mcp"] 即可获得 18 个原生工具。'],
     },
 ];
 
@@ -297,11 +297,11 @@ export function buildCliCommands(origin: string): CliCommandDoc[] {
             domain: "account",
             command: "yc login --server <url> [--name <设备名>] [--no-browser]",
             aliases: ["yingce-bridge login"],
-            summary: "通过浏览器扫码/配对码绑定当前设备与影策账号，生成本机 Ed25519 密钥对并将 Token 安全存入系统密钥库。",
+            summary: "通过浏览器扫码/配对码绑定当前设备与创优账号，生成本机 Ed25519 密钥对并将 Token 安全存入系统密钥库。",
             notes: "配对过程绝不需要输入密码或复制 Cookie；绑定后 accessToken 过期会在任意 CLI/MCP 调用时自动用私钥签名旋转刷新。",
             params: [
-                { name: "--server", type: "url", required: true, description: "影策站点根地址，必须以 http:// 或 https:// 开头" },
-                { name: "--name", type: "string", defaultValue: "本机主机名", description: "设备在影策网页端显示的自定义名称" },
+                { name: "--server", type: "url", required: true, description: "创优站点根地址，必须以 http:// 或 https:// 开头" },
+                { name: "--name", type: "string", defaultValue: "本机主机名", description: "设备在创优网页端显示的自定义名称" },
                 { name: "--no-browser", type: "boolean", defaultValue: "false", description: "不自动打开浏览器（适合 SSH 远程机或无头 Linux GPU 服务器）" },
             ],
             examples: [
@@ -677,7 +677,7 @@ EOF`,
             domain: "resource",
             command: "yc resource upload <localFile> [--kind image|video|audio|file]",
             aliases: ["yc resource up"],
-            summary: "将本地渲染产物或参考图上传至影策云端，返回新生成的 resourceId（可直接用于 yc canvas node add --resource）。",
+            summary: "将本地渲染产物或参考图上传至创优云端，返回新生成的 resourceId（可直接用于 yc canvas node add --resource）。",
             params: [
                 { name: "<localFile>", type: "path", required: true, description: "本地文件路径" },
                 { name: "--kind", type: "enum", description: "可选：image | video | audio | file（默认按后缀自动推断）" },
@@ -703,7 +703,7 @@ EOF`,
             domain: "model_task",
             command: "yc model list [--capability text|image|video] [--search <关键词>]",
             aliases: ["yc model ls"],
-            summary: "动态检索当前影策账号可用的文本、图片与视频模型清单，避免硬编码过期模型 ID。",
+            summary: "动态检索当前创优账号可用的文本、图片与视频模型清单，避免硬编码过期模型 ID。",
             params: [
                 { name: "--capability", type: "enum", description: "按能力过滤：text | image | video" },
                 { name: "--search", type: "string", description: "按模型 ID 或展示名称搜索" },
@@ -748,7 +748,7 @@ EOF`,
             summary: "从云端拉取最新多文件 Skill Pack（SKILL.md + 5 份 references 手册；离线自动使用内置兜底版）并安装到指定或全部本机 Agent。",
             params: [
                 { name: "--target", type: "enum", defaultValue: "all", description: "目标 Agent：claude | codex | cursor | openclaw | antigravity | all" },
-                { name: "--server", type: "url", defaultValue: "已绑定站点", description: "可选：覆盖拉取技能包的影策站点域名" },
+                { name: "--server", type: "url", defaultValue: "已绑定站点", description: "可选：覆盖拉取技能包的创优站点域名" },
             ],
             examples: [
                 { label: "一键安装到全部 5 类 Agent", command: `yc skill install --target all --server ${origin}` },
@@ -770,7 +770,7 @@ EOF`,
             id: "mcp-and-config",
             domain: "skill_mcp",
             command: "yc mcp / yc mcp-config [--install claude|codex|cursor|antigravity]",
-            summary: "yc mcp 启动标准输入输出（stdio）MCP 服务暴露全部 18 个影策工作台工具；yc mcp-config 打印配置命令或一键安全写入对应 Agent 配置文件。",
+            summary: "yc mcp 启动标准输入输出（stdio）MCP 服务暴露全部 18 个创优工作台工具；yc mcp-config 打印配置命令或一键安全写入对应 Agent 配置文件。",
             params: [{ name: "--install", type: "enum", description: "（mcp-config）直接将 yingce stdio MCP 合并写入目标 Agent 配置文件：claude | codex | cursor | antigravity" }],
             examples: [
                 { label: "打印本机二进制接入命令", command: "yc mcp-config" },
@@ -784,7 +784,7 @@ EOF`,
             id: "grant",
             domain: "daemon",
             command: "yc grant show | add-root <alias> <path> [--shell] | shell <mode>",
-            summary: "在本机划定云端影策 Agent 可访问的工作目录别名与受控 Shell 模式；绝对路径与密钥永不上传云端。",
+            summary: "在本机划定云端创优 Agent 可访问的工作目录别名与受控 Shell 模式；绝对路径与密钥永不上传云端。",
             params: [
                 { name: "<alias>", type: "string", required: true, description: "（add-root）目录别名，如 work、renders，云端仅能看到别名" },
                 { name: "<path>", type: "path", required: true, description: "（add-root）本机绝对目录路径" },

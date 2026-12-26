@@ -27,12 +27,12 @@ func BridgeSkillMarkdown(serverOrigin string) string {
 	return fmt.Sprintf(`---
 name: yingce-bridge
 version: %s
-description: 通过 yingce-bridge CLI（短别名 yc）与 MCP 操作在线影策工作台（账号余额、画布创建与内容读写、节点编排、短剧项目、资源库、模型 Schema 探查）及本机受控桥接。
+description: 通过 yingce-bridge CLI（短别名 yc）与 MCP 操作在线创优工作台（账号余额、画布创建与内容读写、节点编排、短剧项目、资源库、模型 Schema 探查）及本机受控桥接。
 ---
 
 # yingce-bridge 创作与桥接技能（v%s）
 
-本技能用于让本地 Agent（Claude Code、Codex CLI、Cursor、Windsurf、OpenClaw、Antigravity 等）以结构化、可审计的方式操作影策在线工作台（%s），并与本机 ComfyUI / 剪映 / FFmpeg / 本地素材协同。
+本技能用于让本地 Agent（Claude Code、Codex CLI、Cursor、Windsurf、OpenClaw、Antigravity 等）以结构化、可审计的方式操作创优在线工作台（%s），并与本机 ComfyUI / 剪映 / FFmpeg / 本地素材协同。
 
 ## 1. 六大执行铁律（必须遵守）
 
@@ -95,7 +95,7 @@ yingce-bridge task get <taskId> --wait --json
 - `+"`references/cli-reference.md`"+` — 全量命令参数、JSON 输出字段与退出码
 - `+"`references/canvas-playbook.md`"+` — 无限画布创建、全量/单节点读取、批量建镜与自动排布 SOP
 - `+"`references/drama-playbook.md`"+` — 短剧项目巡检、角色定妆核对、分集分镜读取与失败恢复 SOP
-- `+"`references/hybrid-local-workflow.md`"+` — 本地 ComfyUI / 即梦 / LibTV / FFmpeg 与影策画布/短剧混合协同流程
+- `+"`references/hybrid-local-workflow.md`"+` — 本地 ComfyUI / 即梦 / LibTV / FFmpeg 与创优画布/短剧混合协同流程
 - `+"`references/guardrails-and-troubleshooting.md`"+` — 费用防呆、409 冲突处理、Token 续期与故障排查
 `, BridgeSkillVersion, BridgeSkillVersion, origin, origin)
 }
@@ -233,9 +233,9 @@ yingce-bridge resource download <resourceId> --out ./episode1/
 }
 
 func bridgeSkillHybridWorkflow() string {
-	return `# 混合算力协同 Playbook（本机工具 ↔ 影策云端）
+	return `# 混合算力协同 Playbook（本机工具 ↔ 创优云端）
 
-当用户同时使用本地 ComfyUI、FFmpeg、剪映、即梦 CLI 或 LibTV CLI 时，可通过 ` + "`yingce-bridge`" + ` 把本地产物无缝汇聚回影策画布与资源库：
+当用户同时使用本地 ComfyUI、FFmpeg、剪映、即梦 CLI 或 LibTV CLI 时，可通过 ` + "`yingce-bridge`" + ` 把本地产物无缝汇聚回创优画布与资源库：
 
 1. **本地生成 → 云端上画布一条龙**：
    ` + "```bash" + `
@@ -249,8 +249,8 @@ func bridgeSkillHybridWorkflow() string {
    yingce-bridge resource upload ./work/graded.mp4 --kind video --json
    ` + "```" + `
 3. **跨 Agent 协同**：
-   - 将影策短剧的角色定妆图下载到本地供其他视觉工具做一致参考；
-   - 再将成片/精选帧通过 ` + "`resource upload`" + ` 与 ` + "`canvas node add`" + ` 沉淀回影策团队工作区。
+   - 将创优短剧的角色定妆图下载到本地供其他视觉工具做一致参考；
+   - 再将成片/精选帧通过 ` + "`resource upload`" + ` 与 ` + "`canvas node add`" + ` 沉淀回创优团队工作区。
 `
 }
 

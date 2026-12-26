@@ -27,7 +27,7 @@ try {
     $ShimPath = Join-Path $InstallDir "yc.cmd"
     Set-Content -Path $ShimPath -Value "@echo off`r`n`"$Target`" %*`r`n" -Encoding Ascii
     Write-Host "安装完成: $Target (短别名: $ShimPath)"
-    Write-Host "下一步: & `"$Target`" login --server <你的影策域名>"
+    Write-Host "下一步: & `"$Target`" login --server <你的创优域名>"
 } finally {
     Remove-Item -Recurse -Force -ErrorAction SilentlyContinue $TmpDir
 }

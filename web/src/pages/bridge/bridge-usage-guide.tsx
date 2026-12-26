@@ -23,12 +23,12 @@ function detectDesktopOs(): DesktopOsTab {
 export function buildBridgeSkillMarkdown(origin: string) {
     return `---
 name: yingce-bridge
-description: 通过 yingce-bridge CLI（短别名 yc）与本地 stdio MCP 操作在线影策工作台（账号余额、画布读写编排、短剧流水线、资源上传下载、模型动态探索、任务追踪）及本地受控执行桥接。
+description: 通过 yingce-bridge CLI（短别名 yc）与本地 stdio MCP 操作在线创优工作台（账号余额、画布读写编排、短剧流水线、资源上传下载、模型动态探索、任务追踪）及本地受控执行桥接。
 ---
 
-# 影策工作台协作技能（yingce-bridge v2.1.0）
+# 创优工作台协作技能（yingce-bridge v2.1.0）
 
-本技能用于让本地 Agent（Claude Code、Codex CLI、Cursor、Windsurf、Antigravity、OpenClaw 等）安全接入影策在线工作台（${origin}）。
+本技能用于让本地 Agent（Claude Code、Codex CLI、Cursor、Windsurf、Antigravity、OpenClaw 等）安全接入创优在线工作台（${origin}）。
 
 ## 强制护栏（Guardrails）
 1. **先查登录态与余额**：执行任何创建、批量写入或启动短剧流水线前，先运行 \`yc account whoami --json\`。若返回未绑定（退出码 3），引导用户执行 \`yc login --server ${origin}\`，**绝不要索要登录密码或 Cookie**。
@@ -322,7 +322,7 @@ export function BridgeUsageGuide({
                     <GuideStep
                         id={sid(2)}
                         index={2}
-                        title="登录并绑定当前影策账号"
+                        title="登录并绑定当前创优账号"
                         description={
                             <>
                                 执行后在浏览器确认服务域名与 <code>Ed25519</code> 公钥指纹（私钥存于系统密钥库；无头服务器回落 <code>0600</code> 权限文件）。
@@ -381,7 +381,7 @@ export function BridgeUsageGuide({
                     <GuideStep
                         id={sid(1)}
                         index={1}
-                        title="下载并安装影策 Bridge 桌面客户端"
+                        title="下载并安装创优 Bridge 桌面客户端"
                         description={
                             <>
                                 桌面版内置 <code>yingce-bridge</code> 核心与系统托盘，关闭窗口后仍后台保活；Linux 无头 GPU 算力机请切至一键脚本安装。
@@ -423,8 +423,8 @@ export function BridgeUsageGuide({
                         )}
                     </GuideStep>
 
-                    <GuideStep id={sid(2)} index={2} title="双击打开客户端，粘贴站点地址并绑定" description="在客户端「总览与绑定」页粘贴下方服务域名，点击「绑定影策账号」后会自动打开浏览器确认页，核对公钥指纹即可完成绑定。">
-                        <CodeCard title="当前影策站点地址" code={origin} cardKey="desk-origin" copiedKey={copiedKey} onCopy={handleCopy} />
+                    <GuideStep id={sid(2)} index={2} title="双击打开客户端，粘贴站点地址并绑定" description="在客户端「总览与绑定」页粘贴下方服务域名，点击「绑定创优账号」后会自动打开浏览器确认页，核对公钥指纹即可完成绑定。">
+                        <CodeCard title="当前创优站点地址" code={origin} cardKey="desk-origin" copiedKey={copiedKey} onCopy={handleCopy} />
                         <div>
                             {onOpenPair ? (
                                 <Button icon={<KeyRound className="size-4" />} onClick={onOpenPair}>

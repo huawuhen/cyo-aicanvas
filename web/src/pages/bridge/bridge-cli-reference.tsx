@@ -56,7 +56,7 @@ export function BridgeAgentDocsSection({ origin }: { origin: string }) {
                         <span className="bridge-chip is-ok">支持 6 大主流 Agent</span>
                         <span className="bridge-chip is-mono">18 个 MCP 工具 + 多文件 Skill Pack</span>
                     </div>
-                    <p className="bridge-guide-subtitle">所有 Agent 共享同一份本机绑定凭证（零密码、401 自动 Ed25519 续期）。推荐同时安装「多文件 Skill Pack」与「stdio MCP」，也可以直接在影策 Bridge 桌面端「Agent 与 CLI 接入」页一键勾选武装。</p>
+                    <p className="bridge-guide-subtitle">所有 Agent 共享同一份本机绑定凭证（零密码、401 自动 Ed25519 续期）。推荐同时安装「多文件 Skill Pack」与「stdio MCP」，也可以直接在创优 Bridge 桌面端「Agent 与 CLI 接入」页一键勾选武装。</p>
                 </div>
             </header>
 

@@ -6,7 +6,7 @@ export const CANVAS_NODES_JSON_CLIPBOARD_PREFIX = "open-ai-canvas-nodes-json:";
 export const CANVAS_NODES_CLIPBOARD_CUSTOM_TYPE = "web application/x-open-ai-canvas-nodes";
 
 export function canvasNodesClipboardPlainText(brandName: string) {
-    return `当前内容只能在${brandName.trim() || "影策"}画布中粘贴，如需复制图片，请使用右键菜单中“复制为图片”`;
+    return `当前内容只能在${brandName.trim() || "创优"}画布中粘贴，如需复制图片，请使用右键菜单中“复制为图片”`;
 }
 
 export function canvasNodesClipboardMarker(count: number, now = Date.now()) {

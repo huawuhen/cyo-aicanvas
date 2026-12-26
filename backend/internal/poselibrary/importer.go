@@ -103,7 +103,7 @@ type genericPackItem struct {
 	Keywords []string `json:"keywords"`
 }
 
-// genericPack 是影策通用姿势包：{"format":"yingce-pose-library","version":1,"source":{...},"items":[...]}。
+// genericPack 是创优通用姿势包：{"format":"yingce-pose-library","version":1,"source":{...},"items":[...]}。
 type genericPack struct {
 	Format  string            `json:"format"`
 	Version int               `json:"version"`

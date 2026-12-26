@@ -5,12 +5,12 @@ description: yingce-bridge v2.1 全能 CLI（短别名 yc）、18 个 stdio MCP 
 
 # 本地连接与 CLI / Agent 接入（yingce-bridge v2.1）
 
-`yingce-bridge`（短别名 `yc`）是影策的轻量桌面客户端与命令行工具，支持两类双向协同：
+`yingce-bridge`（短别名 `yc`）是创优的轻量桌面客户端与命令行工具，支持两类双向协同：
 
-1. **本地 AI Agent / 脚本 → 在线影策工作台**：通过 `yc` CLI、多文件 Skill Pack 与 18 个 stdio MCP 工具查询账号与积分余额、创建和编排画布节点、操控短剧生产流水线、上传下载媒体资源以及动态查询模型 Schema。
-2. **在线影策 Agent → 本地电脑**：通过主动 WSS 长连接，在本地划定的信任范围内调用本机剪映草稿、ComfyUI、本地知识库（RAG）、本地 MCP 与受控 Shell，路径与密钥绝不上传云端。
+1. **本地 AI Agent / 脚本 → 在线创优工作台**：通过 `yc` CLI、多文件 Skill Pack 与 18 个 stdio MCP 工具查询账号与积分余额、创建和编排画布节点、操控短剧生产流水线、上传下载媒体资源以及动态查询模型 Schema。
+2. **在线创优 Agent → 本地电脑**：通过主动 WSS 长连接，在本地划定的信任范围内调用本机剪映草稿、ComfyUI、本地知识库（RAG）、本地 MCP 与受控 Shell，路径与密钥绝不上传云端。
 
-> **网页内交互式文档**：登录影策后访问 `/bridge` 可直接在线切换不同 Agent 查看自动填入当前站点域名的复制命令，并支持按分类与关键词实时搜索全部 CLI 参数。
+> **网页内交互式文档**：登录创优后访问 `/bridge` 可直接在线切换不同 Agent 查看自动填入当前站点域名的复制命令，并支持按分类与关键词实时搜索全部 CLI 参数。
 
 ---
 
@@ -32,7 +32,7 @@ Windows PowerShell：
 irm https://github.com/ddcat-ai/open-ai-canvas/releases/download/bridge-v2.1.0/install.ps1 | iex
 ```
 
-使用 **影策 Bridge 桌面客户端** 时，也可直接在「**Agent 与 CLI 接入**」页点击 **「一键安装到 PATH」** 自动创建 `yingce-bridge` 与 `yc` 软链接/命令入口。
+使用 **创优 Bridge 桌面客户端** 时，也可直接在「**Agent 与 CLI 接入**」页点击 **「一键安装到 PATH」** 自动创建 `yingce-bridge` 与 `yc` 软链接/命令入口。
 
 ### 2. 登录绑定（零密码、Ed25519 设备密钥）
 
@@ -65,7 +65,7 @@ yc account balance
 | **Windsurf** | `~/.agents/skills/yingce-bridge/` | `~/.codeium/windsurf/mcp_config.json` | `yc skill install --target codex` + 手动写入 `mcp_config.json` |
 | **OpenClaw / 通用 Agent** | `~/.openclaw/skills/yingce-bridge/` | 无需配置（CLI-First `--json` 模式） | `yc skill install --target openclaw`（或 `--target all`） |
 
-> 桌面端用户可以直接在 **影策 Bridge 桌面端 → Agent 与 CLI 接入** 页面点击对应 Agent 的「安装 Skill」与「配置 MCP」按钮，无需手改文件。
+> 桌面端用户可以直接在 **创优 Bridge 桌面端 → Agent 与 CLI 接入** 页面点击对应 Agent 的「安装 Skill」与「配置 MCP」按钮，无需手改文件。
 
 ### 1. Claude Code
 
@@ -201,7 +201,7 @@ yc skill status
 | `0` | 成功 | 正常解析 stdout |
 | `1` | 常规运行错误 | 检查网络、路径或服务端提示 |
 | `2` | 参数或 JSON 语法错误 | 检查必填参数、枚举值或 `ops.json` 格式 |
-| `3` | 未绑定或设备凭证失效 | 执行 `yc login --server <影策域名>` 重新绑定 |
+| `3` | 未绑定或设备凭证失效 | 执行 `yc login --server <创优域名>` 重新绑定 |
 | `4` | 409 画布版本冲突 | 重新运行 `yc canvas get --summary --json` 获取最新 `revision` 后合并再写 |
 | `5` | 积分余额不足 | 运行 `yc account balance` 并提示用户充值 |
 
@@ -216,11 +216,11 @@ yc skill status
 ### 1. 账号、认证与上下文
 
 #### `yc login`
-绑定当前电脑与影策账号。
+绑定当前电脑与创优账号。
 
 | 参数 | 类型 | 必填 / 默认 | 说明 |
 | --- | --- | --- | --- |
-| `--server` | `url` | **必填** | 影策站点地址（`http://` 或 `https://` 开头） |
+| `--server` | `url` | **必填** | 创优站点地址（`http://` 或 `https://` 开头） |
 | `--name` | `string` | 默认主机名 | 设备在网页端的显示名称 |
 | `--no-browser` | `boolean` | 默认 `false` | 不自动拉起浏览器（适合 SSH / 无头 Linux） |
 

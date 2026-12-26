@@ -282,7 +282,7 @@ func (s *Service) PreviewBridgePairing(userID, rawUserCode string) (*BridgePairi
 		return nil, err
 	}
 	if strings.TrimSpace(userID) == "" {
-		return nil, kernel.Unauthorized("请先登录影策账号")
+		return nil, kernel.Unauthorized("请先登录创优账号")
 	}
 	code := bridge.NormalizeUserCode(rawUserCode)
 	if !bridge.IsValidUserCode(code) {
@@ -325,7 +325,7 @@ func (s *Service) DecideBridgePairing(userID, rawUserCode, decision, deviceName 
 		return nil, err
 	}
 	if strings.TrimSpace(userID) == "" {
-		return nil, kernel.Unauthorized("请先登录影策账号")
+		return nil, kernel.Unauthorized("请先登录创优账号")
 	}
 	code := bridge.NormalizeUserCode(rawUserCode)
 	if !bridge.IsValidUserCode(code) {
