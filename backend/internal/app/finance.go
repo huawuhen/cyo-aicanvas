@@ -779,7 +779,7 @@ func (s *Service) newBillingOrderWithPriceTierAt(pricedAt time.Time, userID stri
 		references = tokenEstimate.ReferenceVideos
 		tokenEstimate = referenceVideoBillingEstimate(item, capability, tokenEstimate)
 	}
-	referenceBilled := references.Count > 0 && item.ReferenceVideoBilling && (tier.BillingMode == "per_second" || tier.BillingMode == "token")
+	referenceBilled := references.Count > 0 && item.ReferenceVideoBilling && (tier.BillingMode == "fixed_request" || tier.BillingMode == "per_second" || tier.BillingMode == "token")
 	referenceMillis := int64(0)
 	if references.RecordedKnown {
 		referenceMillis = references.RecordedMillis
@@ -790,6 +790,13 @@ func (s *Service) newBillingOrderWithPriceTierAt(pricedAt time.Time, userID stri
 			return nil, BadAuthRequest("图片用量计费缺少图片请求规格")
 		}
 	case "fixed_request":
+		if referenceBilled {
+			millis, _, measureErr := referenceVideoBilledSeconds(references)
+			if measureErr != nil {
+				return nil, measureErr
+			}
+			referenceMillis = millis
+		}
 	case "per_second":
 		if (item.Capability != "video" && item.Capability != "audio") || capability != item.Capability {
 			return nil, BadAuthRequest("按秒计费仅适用于视频或音频生成")
@@ -799,11 +806,10 @@ func (s *Service) newBillingOrderWithPriceTierAt(pricedAt time.Time, userID stri
 		}
 		quantity = requestedQuantity
 		if referenceBilled {
-			millis, _, measureErr := references.perSecondMillis()
+			millis, referenceSeconds, measureErr := referenceVideoBilledSeconds(references)
 			if measureErr != nil {
 				return nil, measureErr
 			}
-			referenceSeconds := (millis + 999) / 1000
 			if referenceSeconds > math.MaxInt64-quantity {
 				return nil, BadAuthRequest("参考视频总时长超出计费范围")
 			}
@@ -839,7 +845,7 @@ func (s *Service) newBillingOrderWithPriceTierAt(pricedAt time.Time, userID stri
 		return nil, err
 	}
 	pricedTier := tier
-	if referenceBilled {
+	if referenceBilled && tier.BillingMode != "fixed_request" {
 		if pricedTier, err = referenceVideoPricedTier(tier); err != nil {
 			return nil, err
 		}
@@ -876,6 +882,8 @@ func (s *Service) newBillingOrderWithPriceTierAt(pricedAt time.Time, userID stri
 			holdPrices = tierCreditPrices{Input: rule.Input, Output: rule.Output, Cached: rule.Cached, CacheWrite: rule.CacheWrite}
 		}
 		amount, err = tokenEstimateAmount(&model.ChannelModel{InputTokenPriceMicrocredits: holdPrices.Input, OutputTokenPriceMicrocredits: holdPrices.Output, CachedTokenPriceMicrocredits: holdPrices.Cached, CacheWriteTokenPriceMicrocredits: holdPrices.CacheWrite}, tokenEstimate, multiplierBPS)
+	} else if tier.BillingMode == "fixed_request" && referenceBilled {
+		amount, err = fixedRequestReferenceVideoAmount(pricing, tier, prices.Unit, referenceMillis)
 	} else {
 		amount, err = creditAmount(prices.Unit, quantity, multiplierBPS)
 	}

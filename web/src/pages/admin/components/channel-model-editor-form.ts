@@ -278,8 +278,8 @@ export function validateChannelModelPrices(values: Pick<ChannelModelFormValues, 
         const unconfigured = tier.priceConfigured === false && tier.enabled === false;
         if (prices.some((price) => !(unconfigured && (price === null || price === undefined)) && (typeof price !== "number" || !Number.isFinite(price) || price < 0 || price > 1_000_000)))
             fail("积分价格必须是 0 到 1000000 之间的有效数值；空金额未配置，不能启用");
-        if (referenceVideoBilling && tier.priceConfigured !== false && tier.enabled !== false && (tier.billingMode === "per_second" || tier.billingMode === "token")) {
-            const [base, reference] = tier.billingMode === "per_second" ? [tier.unitPrice, tier.referenceVideoUnitPrice] : [tier.outputTokenPrice, tier.referenceVideoOutputTokenPrice];
+        if (referenceVideoBilling && tier.priceConfigured !== false && tier.enabled !== false && (tier.billingMode === "per_second" || tier.billingMode === "fixed_request" || tier.billingMode === "token")) {
+            const [base, reference] = tier.billingMode === "token" ? [tier.outputTokenPrice, tier.referenceVideoOutputTokenPrice] : [tier.unitPrice, tier.referenceVideoUnitPrice];
             if (typeof reference !== "number" || !Number.isFinite(reference) || reference < 0 || reference > 1_000_000) fail("带参考视频的价格必须是 0 到 1000000 之间的有效数值");
             // 与后端一致：基础价收费时带参考视频价不能为 0，避免挂参考视频反而免费。
             if (typeof base === "number" && base > 0 && reference === 0) fail("已开启参考视频计费，请填写带参考视频的价格");
@@ -294,8 +294,8 @@ export function validateChannelModelPrices(values: Pick<ChannelModelFormValues, 
                         ? [tier.costOutputTokenPrice]
                         : [tier.costInputTokenPrice, tier.costOutputTokenPrice, tier.costCachedTokenPrice, tier.costCacheWriteTokenPrice ?? 0];
             if (costs.some((price) => typeof price !== "number" || !Number.isFinite(price) || price < 0 || price > 1_000_000)) fail("积分成本价必须是 0 到 1000000 之间的有效数值");
-            if (referenceVideoBilling && tier.priceConfigured !== false && tier.enabled !== false && (tier.billingMode === "per_second" || tier.billingMode === "token")) {
-                const [baseCost, referenceCost] = tier.billingMode === "per_second" ? [tier.costUnitPrice, tier.costReferenceVideoUnitPrice] : [tier.costOutputTokenPrice, tier.costReferenceVideoOutputTokenPrice];
+            if (referenceVideoBilling && tier.priceConfigured !== false && tier.enabled !== false && (tier.billingMode === "per_second" || tier.billingMode === "fixed_request" || tier.billingMode === "token")) {
+                const [baseCost, referenceCost] = tier.billingMode === "token" ? [tier.costOutputTokenPrice, tier.costReferenceVideoOutputTokenPrice] : [tier.costUnitPrice, tier.costReferenceVideoUnitPrice];
                 if (typeof referenceCost !== "number" || !Number.isFinite(referenceCost) || referenceCost < 0 || referenceCost > 1_000_000) fail("带参考视频的成本价必须是 0 到 1000000 之间的有效数值");
                 // 与后端一致：基础成本价不为 0 时必须填写带参考视频成本价，避免挂参考视频的订单记成 0 成本。
                 if (baseCost > 0 && referenceCost === 0) fail("已开启参考视频计费，请填写带参考视频的成本价");

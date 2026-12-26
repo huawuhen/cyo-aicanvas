@@ -358,15 +358,22 @@ describe("pricing write validation", () => {
     });
     test("requires reference video prices only when reference video billing is enabled", () => {
         const video = { ...draft, capability: "video" as const, protocol: "volcengine-ark-video" };
+        const fixed = [{ ...defaultPriceTier(), billingMode: "fixed_request" as const, unitPrice: 2.3 }];
         const perSecond = [{ ...defaultPriceTier(), billingMode: "per_second" as const, unitPrice: 1 }];
         const token = [{ ...defaultPriceTier(), billingMode: "token" as const, outputTokenPrice: 16 }];
         expect(draft.referenceVideoBilling).toBe(false);
+        expect(() => validateChannelModelPrices({ ...video, priceTiers: fixed })).not.toThrow();
         expect(() => validateChannelModelPrices({ ...video, priceTiers: perSecond })).not.toThrow();
+        expect(() => validateChannelModelPrices({ ...video, referenceVideoBilling: true, priceTiers: fixed })).toThrow("带参考视频");
         expect(() => validateChannelModelPrices({ ...video, referenceVideoBilling: true, priceTiers: perSecond })).toThrow("带参考视频");
         expect(() => validateChannelModelPrices({ ...video, referenceVideoBilling: true, priceTiers: token })).toThrow("带参考视频");
+        expect(() => validateChannelModelPrices({ ...video, referenceVideoBilling: true, priceTiers: [{ ...fixed[0], referenceVideoUnitPrice: 0.2 }] })).not.toThrow();
         expect(() => validateChannelModelPrices({ ...video, referenceVideoBilling: true, priceTiers: [{ ...perSecond[0], referenceVideoUnitPrice: 2 }] })).not.toThrow();
         expect(() => validateChannelModelPrices({ ...video, referenceVideoBilling: true, priceTiers: [{ ...token[0], referenceVideoOutputTokenPrice: 32 }] })).not.toThrow();
         // 配置了成本价的档也要填写带参考视频成本价；未配置成本时不要求。
+        const pricedFixed = { ...fixed[0], referenceVideoUnitPrice: 0.2, costConfigured: true, costUnitPrice: 2.3 };
+        expect(() => validateChannelModelPrices({ ...video, referenceVideoBilling: true, priceTiers: [pricedFixed] })).toThrow("带参考视频的成本价");
+        expect(() => validateChannelModelPrices({ ...video, referenceVideoBilling: true, priceTiers: [{ ...pricedFixed, costReferenceVideoUnitPrice: 0.2 }] })).not.toThrow();
         const pricedPerSecond = { ...perSecond[0], referenceVideoUnitPrice: 2, costConfigured: true, costUnitPrice: 0.5 };
         expect(() => validateChannelModelPrices({ ...video, referenceVideoBilling: true, priceTiers: [pricedPerSecond] })).toThrow("带参考视频的成本价");
         expect(() => validateChannelModelPrices({ ...video, referenceVideoBilling: true, priceTiers: [{ ...pricedPerSecond, costReferenceVideoUnitPrice: 0.8 }] })).not.toThrow();

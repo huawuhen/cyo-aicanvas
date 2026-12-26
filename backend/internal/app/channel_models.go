@@ -407,12 +407,12 @@ func defaultPreconfiguredSystemChannels() []preConfiguredChannel {
 					},
 				},
 				{
-					// 喵呜价格页标为按次 ¥2.3（720p），另附 video_input ¥0.2/秒；项目当前仅对 per_second/token 计入参考视频时长，这里先按固定按次 2.3 积分配置。
+					// 喵呜价格页标为按次 ¥2.3（720p），另附 video_input ¥0.2/秒；开启参考视频计费后按 2.3 积分/次 + 0.2 积分/秒计费。
 					modelKey: "seedance-2.0-fast-deal", providerModelKey: "seedance-2.0-fast-deal",
 					displayName: "Seedance 2.0 Fast Deal", channelLabel: "喵呜",
 					capability: "video", protocol: model.ChannelInterfaceType("miaowu-videos"),
-					billingMode: "fixed_request", unitPrice: 2_300_000,
-					tiers: []preChannelTier{miaowuTier("*", "fixed_request", 2_300_000, 0)},
+					billingMode: "fixed_request", unitPrice: 2_300_000, referenceVideoBilling: true,
+					tiers: []preChannelTier{miaowuTier("*", "fixed_request", 2_300_000, 200_000)},
 					limits: &preChannelLimits{
 						durationMin: 4, durationMax: 15, durationDefault: 5,
 						ratios: []string{"16:9", "9:16", "4:3", "3:4", "1:1", "21:9"}, defaultRatio: "16:9",

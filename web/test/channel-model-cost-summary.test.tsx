@@ -116,6 +116,30 @@ test("model list uses the cost component without gating it on user prices", asyn
     expect(source).not.toContain("billingSummary(item)");
 });
 
+test("video fixed-request with reference video billing shows both per-request and per-second prices", () => {
+    const html = renderToStaticMarkup(
+        <ChannelModelCostSummary
+            item={{
+                ...item,
+                capability: "video",
+                referenceVideoBilling: true,
+                priceTiers: [
+                    {
+                        ...tier,
+                        unitPriceMicrocredits: 2_300_000,
+                        referenceVideoUnitPriceMicrocredits: 200_000,
+                        costPricing: { ...tier.costPricing!, unitPriceMicrocredits: 2_300_000, referenceVideoUnitPriceMicrocredits: 200_000 },
+                    },
+                ],
+            }}
+        />,
+    );
+    expect(html).toContain("按次 2.3 / 2.3");
+    expect(html).toContain("积分 / 次 · 加价 0%");
+    expect(html).toContain("参考视频 0.2 / 0.2");
+    expect(html).toContain("积分 / 秒 · 加价 0%");
+});
+
 test("zero cost is undefined and losses stay negative", () => {
     expect(render([{ ...tier, unitPriceMicrocredits: 0 }])).toContain("加价 -100%");
     expect(render([{ ...tier, unitPriceMicrocredits: 1_000_000 }])).toContain("加价 -20%");

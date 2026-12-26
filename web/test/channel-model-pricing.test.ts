@@ -49,7 +49,7 @@ test("video token adjusts only output; per-second adjusts unit price", () => {
 });
 
 test("reference video sales participate in markup, manual edits and final validation", () => {
-    for (const billingMode of ["per_second", "token"] as const) {
+    for (const billingMode of ["fixed_request", "per_second", "token"] as const) {
         const baseKey = billingMode === "token" ? "outputTokenPriceMicrocredits" : "unitPriceMicrocredits";
         const referenceKey = billingMode === "token" ? "referenceVideoOutputTokenPriceMicrocredits" : "referenceVideoUnitPriceMicrocredits";
         const input = {

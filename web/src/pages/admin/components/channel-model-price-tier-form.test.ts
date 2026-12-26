@@ -91,6 +91,13 @@ test("带参考视频价格只随视频按秒或视频 Token 档提交", () => {
     assert.equal(tokenPayload.referenceVideoUnitPriceMicrocredits, 0);
     assert.equal(tokenPayload.referenceVideoOutputTokenPriceMicrocredits, 32_000_000);
 
+    const fixedRef = { ...defaultPriceTier(), billingMode: "fixed_request" as const, unitPrice: 2.3, referenceVideoUnitPrice: 0.2 };
+    const fixedRefPayload = priceTierPayloadFromForm("video", fixedRef, "seedance-2.0-fast-deal");
+    assert.equal(fixedRefPayload.referenceVideoUnitPriceMicrocredits, 200_000);
+    assert.equal(fixedRefPayload.referenceVideoOutputTokenPriceMicrocredits, 0);
+    const fixedRefCosted = { ...fixedRef, costConfigured: true, costUnitPrice: 2.3, costReferenceVideoUnitPrice: 0.2 };
+    assert.equal(priceTierPayloadFromForm("video", fixedRefCosted, "seedance-2.0-fast-deal").costPricing.referenceVideoUnitPriceMicrocredits, 200_000);
+
     // 后端拒绝非视频模型的带参考视频价格。
     const audioPayload = priceTierPayloadFromForm("audio", perSecond, "audio-model");
     assert.equal(audioPayload.referenceVideoUnitPriceMicrocredits, 0);

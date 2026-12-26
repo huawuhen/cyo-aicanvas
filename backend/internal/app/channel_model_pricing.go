@@ -173,7 +173,7 @@ func applyChannelModelTierPrices(tier *model.ChannelModelPriceTier, capability s
 	}
 	if capability == "video" && referenceVideoBilling {
 		switch tier.BillingMode {
-		case "per_second":
+		case "fixed_request", "per_second":
 			fields["referenceVideoUnitPriceMicrocredits"] = &tier.ReferenceVideoUnitPriceMicrocredits
 		case "token":
 			fields["referenceVideoOutputTokenPriceMicrocredits"] = &tier.ReferenceVideoOutputTokenPriceMicrocredits

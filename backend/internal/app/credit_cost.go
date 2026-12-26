@@ -68,7 +68,11 @@ func billingCreditCost(order model.BillingOrder) (*int64, error) {
 	case imagebilling.Mode:
 		amount, err = imagebilling.Amount(cost.ImagePricing, order.ImageUsage, 10_000)
 	case "fixed_request", "per_second":
-		amount, err = creditAmount(cost.UnitPriceMicrocredits, order.CostQuantity, 10_000)
+		if order.CostBillingMode == "fixed_request" && order.ReferenceVideoBilled {
+			amount, err = fixedRequestReferenceVideoCost(cost, order.CostQuantity, order.ReferenceVideoMillis)
+		} else {
+			amount, err = creditAmount(cost.UnitPriceMicrocredits, order.CostQuantity, 10_000)
+		}
 	case "token":
 		input, output, cached, cacheWrite := order.InputTokens, order.OutputTokens, order.CachedTokens, order.CacheWriteTokens
 		if !order.UsageAvailable {

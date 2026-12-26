@@ -474,6 +474,12 @@ func validateReferenceVideoTierPrices(enabled bool, tiers []model.ChannelModelPr
 		if !tier.Enabled || !tier.PriceConfigured {
 			continue
 		}
+		if tier.BillingMode == "fixed_request" {
+			if err := validateFixedRequestReferenceVideoTierPrices(tier); err != nil {
+				return err
+			}
+			continue
+		}
 		if tier.BillingMode == "per_second" && tier.UnitPriceMicrocredits > 0 && tier.ReferenceVideoUnitPriceMicrocredits == 0 {
 			return BadAuthRequest("已开启参考视频计费，请为按秒价格档配置带参考视频的每秒价格")
 		}

@@ -11,7 +11,7 @@ export function ChannelModelCostSummary({ item }: { item: ChannelModel }) {
     const renderTier = (tier: ChannelModelPriceTier) => (
         <div className="admin-model-cost-tier" key={tier.id}>
             <div className="admin-model-cost-spec">{specificationLabel(tier)}</div>
-            <div className="admin-model-cost-value">{priceLabel(tier, item.capability, item.priceCurrency)}</div>
+            <div className="admin-model-cost-value">{priceLabel(tier, item.capability, item.priceCurrency, item.referenceVideoBilling)}</div>
         </div>
     );
     return (
@@ -27,7 +27,7 @@ export function ChannelModelCostSummary({ item }: { item: ChannelModel }) {
     );
 }
 
-function priceLabel(tier: ChannelModelPriceTier, capability: ChannelModel["capability"], currency?: ChannelModel["priceCurrency"]) {
+function priceLabel(tier: ChannelModelPriceTier, capability: ChannelModel["capability"], currency?: ChannelModel["priceCurrency"], referenceVideoBilling = false) {
     const saleUnit = priceCurrencyUnit(currency);
     if (tier.billingMode === "image_usage" && tier.imagePricing) {
         const pricing = tier.imagePricing;
@@ -45,7 +45,7 @@ function priceLabel(tier: ChannelModelPriceTier, capability: ChannelModel["capab
             </div>
         );
     }
-    return modelPriceFields(tier, capability).map(({ key, label, unit }) => {
+    return modelPriceFields(tier, capability, referenceVideoBilling).map(({ key, label, unit }) => {
         const cost = tier.costPricing?.configured ? tier.costPricing[key] : undefined;
         const sale = tier.priceConfigured ? tier[key] : undefined;
         return (

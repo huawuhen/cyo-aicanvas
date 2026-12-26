@@ -13,6 +13,7 @@ type ModelCreditCost = {
     pricePolicy?: "channel" | "unified";
     billingMode: "fixed_request" | "per_second" | "token" | "image_usage";
     unitPriceMicrocredits: number;
+    referenceVideoBilling?: boolean;
     logicalPriceTiers?: ModelPriceTier[];
 };
 
@@ -27,8 +28,17 @@ export function requestCreditCost(options: { channelMode: string; modelCosts?: M
         const first = tiers[0];
         if (!first || first.billingMode === "token" || first.billingMode === "image_usage") return null;
         // 同一精确规格可能来自多个逻辑路由；只有价格一致时才可在客户端安全展示。
-        if (tiers.some((tier) => tier.billingMode !== first.billingMode || tier.unitPriceMicrocredits !== first.unitPriceMicrocredits)) return null;
-        return creditAmount(first.billingMode, first.unitPriceMicrocredits, options.count, options.seconds);
+        if (tiers.some((tier) => tier.billingMode !== first.billingMode || tier.unitPriceMicrocredits !== first.unitPriceMicrocredits || (tier.referenceVideoUnitPriceMicrocredits ?? 0) !== (first.referenceVideoUnitPriceMicrocredits ?? 0))) return null;
+        const base = creditAmount(first.billingMode, first.unitPriceMicrocredits, options.count, options.seconds);
+        const videoCount = options.requirements?.input?.videoCount || 0;
+        if (options.capability === "video" && first.billingMode === "fixed_request" && cost.referenceVideoBilling && videoCount > 0 && (first.referenceVideoUnitPriceMicrocredits ?? 0) > 0) {
+            const durations = referenceVideoQuoteDurations(options.requirements?.input);
+            const totalMillis = durations ? durations.reduce((sum, item) => sum + item, 0) : 15_000;
+            const refSeconds = Math.ceil(totalMillis / 1000);
+            const count = Math.max(1, Math.floor(Math.abs(Number(options.count)) || 1));
+            return base + ((first.referenceVideoUnitPriceMicrocredits ?? 0) / 1_000_000) * refSeconds * count;
+        }
+        return base;
     }
     // Token 订单由服务端按请求体预授权并在 usage 返回后结算，前端不展示无依据的固定价格。
     if (cost.billingMode === "token" || cost.billingMode === "image_usage") return null;
@@ -191,13 +201,14 @@ function formatSeconds(value: number) {
     return value.toLocaleString("zh-CN", { maximumFractionDigits: 1 });
 }
 
-/** 报价构成，例如“生成 5 秒 + 参考视频 8 秒（参考视频另计费）”。 */
+/** 报价构成，例如“生成 5 秒 + 参考视频 8 秒（参考视频另计费）”或“按次基础计费 + 参考视频 5 秒（参考视频另计费）”。 */
 export function referenceVideoQuoteBreakdown(reference: LogicalModelQuote["referenceVideo"]) {
     if (!reference || reference.count <= 0) return "";
     const seconds = reference.billedSeconds > 0 ? reference.billedSeconds : reference.referenceSeconds;
     const referenceText = seconds > 0 ? `参考视频 ${formatSeconds(seconds)} 秒` : `参考视频 ${reference.count} 个`;
     const status = reference.billed ? (reference.estimated ? "参考视频另计费，时长未知按 15 秒预估" : "参考视频另计费") : "参考视频不计费";
-    return `生成 ${formatSeconds(reference.generatedSeconds)} 秒 + ${referenceText}（${status}）`;
+    const baseText = reference.generatedSeconds > 0 ? `生成 ${formatSeconds(reference.generatedSeconds)} 秒` : "按次基础计费";
+    return `${baseText} + ${referenceText}（${status}）`;
 }
 
 function creditAmount(billingMode: "fixed_request" | "per_second", unitPriceMicrocredits: number, count?: string | number, seconds?: string | number) {

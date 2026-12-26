@@ -282,13 +282,15 @@ export default function CreatePage() {
     );
     const preferredModel = mode === "text" ? config.textModel : mode === "image" ? config.imageModel : config.videoModel;
     const hasPrompt = Boolean(prompt.trim());
+    const videoAttachments = attachments.filter(isVideoAttachment);
     const modelRequirements = useMemo<ModelRequirements>(
         () => ({
             capability: mode,
             input: {
                 textCount: hasPrompt ? 1 : 0,
                 imageCount: attachments.filter(isImageAttachment).length,
-                videoCount: attachments.filter(isVideoAttachment).length,
+                videoCount: videoAttachments.length,
+                videoDurationsMs: mode === "video" ? videoAttachments.map((item) => ("durationMs" in item ? Math.max(0, Math.round(Number(item.durationMs) || 0)) : 0)) : undefined,
                 audioCount: attachments.filter((attachment) => creationAttachmentKind(attachment) === "audio").length,
                 characterCount: 0,
             },

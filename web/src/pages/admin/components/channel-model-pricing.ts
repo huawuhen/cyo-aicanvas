@@ -16,6 +16,11 @@ export function formatModelMarkup(cost: number | undefined, sale: number | undef
 export function modelPriceFields(tier: ChannelModelPriceTier, capability: ChannelModel["capability"], referenceVideoBilling = false) {
     if (tier.billingMode === "image_usage") return [];
     if (capability === "video" && referenceVideoBilling) {
+        if (tier.billingMode === "fixed_request")
+            return [
+                { key: "unitPriceMicrocredits" as const, label: "按次", unit: "次" },
+                { key: "referenceVideoUnitPriceMicrocredits" as const, label: "参考视频", unit: "秒" },
+            ];
         if (tier.billingMode === "per_second")
             return [
                 { key: "unitPriceMicrocredits" as const, label: "基础", unit: "秒" },
@@ -134,7 +139,7 @@ export function modelRepricePayload(items: ChannelModel[], rows: ModelRepriceRow
                 if (item.capability === "video" && item.referenceVideoBilling) {
                     const base = tier.billingMode === "token" ? prices.outputTokenPriceMicrocredits : prices.unitPriceMicrocredits;
                     const reference = tier.billingMode === "token" ? prices.referenceVideoOutputTokenPriceMicrocredits : prices.referenceVideoUnitPriceMicrocredits;
-                    if ((tier.billingMode === "token" || tier.billingMode === "per_second") && (base ?? 0) > 0 && !reference) throw new Error(`${item.displayName || item.modelKey}：请配置带参考视频的销售价`);
+                    if ((tier.billingMode === "token" || tier.billingMode === "per_second" || tier.billingMode === "fixed_request") && (base ?? 0) > 0 && !reference) throw new Error(`${item.displayName || item.modelKey}：请配置带参考视频的销售价`);
                 }
                 return { id: tier.id, priceVersion: tier.priceVersion, prices };
             }),

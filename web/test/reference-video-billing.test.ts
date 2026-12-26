@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { modelQuoteDescription, referenceVideoQuoteBreakdown, systemModelQuoteRequest } from "../src/lib/model-pricing";
+import { modelQuoteDescription, referenceVideoQuoteBreakdown, requestCreditCost, systemModelQuoteRequest } from "../src/lib/model-pricing";
 import { connectionInputSummary } from "../src/lib/canvas/canvas-connection-policy";
 import { createModelChannel, defaultConfig, normalizeConfigSnapshot, type AiConfig } from "../src/stores/use-config-store";
 import { CanvasNodeType, type CanvasNodeData } from "../src/types/canvas";
@@ -19,6 +19,7 @@ const tier = (prices: { reference?: number } = {}) => ({
 
 describe("reference video billing labels", () => {
     test("describes the quote composition", () => {
+        expect(referenceVideoQuoteBreakdown({ count: 1, billed: true, generatedSeconds: 0, referenceSeconds: 5, billedSeconds: 5, estimated: false })).toBe("按次基础计费 + 参考视频 5 秒（参考视频另计费）");
         expect(referenceVideoQuoteBreakdown({ count: 1, billed: true, generatedSeconds: 5, referenceSeconds: 7.2, billedSeconds: 8, estimated: false })).toBe("生成 5 秒 + 参考视频 8 秒（参考视频另计费）");
         expect(referenceVideoQuoteBreakdown({ count: 1, billed: false, generatedSeconds: 5, referenceSeconds: 8, billedSeconds: 0, estimated: false })).toBe("生成 5 秒 + 参考视频 8 秒（参考视频不计费）");
         expect(referenceVideoQuoteBreakdown({ count: 2, billed: false, generatedSeconds: 5, referenceSeconds: 0, billedSeconds: 0, estimated: false })).toBe("生成 5 秒 + 参考视频 2 个（参考视频不计费）");
@@ -69,5 +70,72 @@ describe("reference video quote durations", () => {
 
         const unknown = systemModelQuoteRequest(config(), "system-channel::video-model", "video", { capability: "video", input: { ...input, videoDurationsMs: [3_000, 0] }, videoSeconds: "5" });
         expect(unknown?.intent.referenceVideoDurationsMs).toBeUndefined();
+    });
+
+    test("estimates fixed_request + reference video cost locally", () => {
+        const channel = createModelChannel({
+            id: "miaowu",
+            name: "喵呜",
+            scope: "system",
+            baseUrl: "/api/miaowu",
+            apiKey: "system",
+            apiFormat: "openai",
+            models: ["seedance-2.0-fast-deal"],
+            modelCosts: [
+                {
+                    model: "seedance-2.0-fast-deal",
+                    capability: "video",
+                    pricePolicy: "channel",
+                    billingMode: "fixed_request",
+                    unitPriceMicrocredits: 2_300_000,
+                    referenceVideoBilling: true,
+                    logicalPriceTiers: [
+                        {
+                            selector: {},
+                            resolution: "*",
+                            videoSeconds: 0,
+                            billingMode: "fixed_request",
+                            unitPriceMicrocredits: 2_300_000,
+                            inputTokenPriceMicrocredits: 0,
+                            outputTokenPriceMicrocredits: 0,
+                            cachedTokenPriceMicrocredits: 0,
+                            referenceVideoUnitPriceMicrocredits: 200_000,
+                        },
+                    ],
+                },
+            ],
+        });
+        const cfg = normalizeConfigSnapshot({ config: { ...defaultConfig, channels: [channel], model: "miaowu::seedance-2.0-fast-deal", videoModel: "miaowu::seedance-2.0-fast-deal", vquality: "720p", videoSeconds: "5" } }).config;
+        const costs = cfg.channels[0].modelCosts;
+        expect(
+            requestCreditCost({
+                channelMode: "remote",
+                modelCosts: costs,
+                model: "seedance-2.0-fast-deal",
+                capability: "video",
+                config: cfg,
+                requirements: { capability: "video", input: { textCount: 1, imageCount: 0, videoCount: 0, audioCount: 0, characterCount: 0 } },
+            }),
+        ).toBeCloseTo(2.3);
+        expect(
+            requestCreditCost({
+                channelMode: "remote",
+                modelCosts: costs,
+                model: "seedance-2.0-fast-deal",
+                capability: "video",
+                config: cfg,
+                requirements: { capability: "video", input: { textCount: 1, imageCount: 0, videoCount: 1, audioCount: 0, characterCount: 0, videoDurationsMs: [5_000] } },
+            }),
+        ).toBeCloseTo(3.3);
+        expect(
+            requestCreditCost({
+                channelMode: "remote",
+                modelCosts: costs,
+                model: "seedance-2.0-fast-deal",
+                capability: "video",
+                config: cfg,
+                requirements: { capability: "video", input: { textCount: 1, imageCount: 0, videoCount: 1, audioCount: 0, characterCount: 0 } },
+            }),
+        ).toBeCloseTo(5.3);
     });
 });

@@ -339,6 +339,14 @@ func TestEnsurePreconfiguredSystemChannelsSyncsMiaowuModelsAndRetiresLegacy(t *t
 		t.Fatalf("seedance-2.5-flash 720p tier = %+v, want sale/cost 3_000_000", tier)
 	}
 
+	deal20 := byKey["seedance-2.0-fast-deal"]
+	if !deal20.ReferenceVideoBilling || deal20.BillingMode != "fixed_request" || len(deal20.PriceTiers) != 1 {
+		t.Fatalf("seedance-2.0-fast-deal = ref:%v mode:%s tiers:%d", deal20.ReferenceVideoBilling, deal20.BillingMode, len(deal20.PriceTiers))
+	}
+	if deal20Tier := deal20.PriceTiers[0]; deal20Tier.UnitPriceMicrocredits != 2_300_000 || deal20Tier.ReferenceVideoUnitPriceMicrocredits != 200_000 || !deal20Tier.CostPricing.Configured || deal20Tier.CostPricing.UnitPriceMicrocredits != 2_300_000 || deal20Tier.CostPricing.ReferenceVideoUnitPriceMicrocredits != 200_000 {
+		t.Fatalf("seedance-2.0-fast-deal tier = %+v, want base 2_300_000 + ref 200_000", deal20Tier)
+	}
+
 	deal26 := byKey["seedance-2.6-deal"]
 	if !deal26.ReferenceVideoBilling || deal26.BillingMode != "per_second" || len(deal26.PriceTiers) != 3 {
 		t.Fatalf("seedance-2.6-deal = ref:%v mode:%s tiers:%d", deal26.ReferenceVideoBilling, deal26.BillingMode, len(deal26.PriceTiers))

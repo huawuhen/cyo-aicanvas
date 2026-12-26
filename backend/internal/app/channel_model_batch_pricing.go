@@ -24,7 +24,7 @@ func batchRequiredAmounts(capability, billingMode string, referenceVideoBilling 
 	if capability == "video" && referenceVideoBilling {
 		if billingMode == "token" {
 			fields = append(fields, "referenceVideoOutputTokenPriceMicrocredits")
-		} else if billingMode == "per_second" {
+		} else if billingMode == "per_second" || billingMode == "fixed_request" {
 			fields = append(fields, "referenceVideoUnitPriceMicrocredits")
 		}
 	}

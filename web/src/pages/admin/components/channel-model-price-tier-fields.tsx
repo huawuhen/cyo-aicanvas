@@ -56,7 +56,7 @@ export function PriceTierFields({
     const isImage = capability === "image";
     const referenceVideoBillingValue = Form.useWatch("referenceVideoBilling", form);
     const referenceVideoBilling = isVideo && referenceVideoBillingValue === true;
-    const referenceVideoPriced = referenceVideoBilling && (billingMode === "per_second" || billingMode === "token");
+    const referenceVideoPriced = referenceVideoBilling && (billingMode === "per_second" || billingMode === "fixed_request" || billingMode === "token");
     const watchedTier = Form.useWatch(["priceTiers", index], form);
     const amountsComplete = Boolean(watchedTier && priceTierAmountsComplete(capability, watchedTier, referenceVideoBilling));
     const requirePrice = priceConfigured || tierEnabled;
@@ -238,8 +238,14 @@ export function PriceTierFields({
                                 <Form.Item
                                     className="admin-price-tier-unit-price mb-0"
                                     name={[index, billingMode === "token" ? "referenceVideoOutputTokenPrice" : "referenceVideoUnitPrice"]}
-                                    label={billingMode === "token" ? `带参考视频 ${priceUnit} / 百万视频 Token` : `带参考视频每秒售价（${priceUnit}）`}
-                                    tooltip={billingMode === "token" ? "挂参考视频的请求按含参考视频时长的 Token 用量乘以此价格；不挂参考视频仍用上方价格。" : "挂参考视频的请求按（生成秒数 + 后端实测参考视频秒数）乘以此价格；不挂参考视频仍用上方价格。"}
+                                    label={billingMode === "token" ? `带参考视频 ${priceUnit} / 百万视频 Token` : billingMode === "fixed_request" ? `参考视频每秒售价（${priceUnit}）` : `带参考视频每秒售价（${priceUnit}）`}
+                                    tooltip={
+                                        billingMode === "token"
+                                            ? "挂参考视频的请求按含参考视频时长的 Token 用量乘以此价格；不挂参考视频仍用上方价格。"
+                                            : billingMode === "fixed_request"
+                                              ? "挂参考视频的请求按（按次价格 + 后端实测参考视频秒数 × 参考视频每秒售价）计费；不挂参考视频只按上方按次价格计费。"
+                                              : "挂参考视频的请求按（生成秒数 + 后端实测参考视频秒数）乘以此价格；不挂参考视频仍用上方价格。"
+                                    }
                                     rules={[{ required: requirePrice, message: "请输入带参考视频的价格" }]}
                                 >
                                     <InputNumber className="w-full" min={0} max={1_000_000} precision={6} step={0.1} />
