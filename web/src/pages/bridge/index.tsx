@@ -419,7 +419,7 @@ export default function BridgePage() {
                 {/* 左侧粘性快速目录 */}
                 <aside className="bridge-sidebar" aria-label="页面快速目录">
                     <div className="bridge-sidebar-head">
-                        <span className="bridge-sidebar-kicker">YINGCE BRIDGE</span>
+                        <span className="bridge-sidebar-kicker">ICY BRIDGE</span>
                         <div className="bridge-sidebar-title-row">
                             <h2 className="bridge-sidebar-title">本地连接</h2>
                         </div>

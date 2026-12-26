@@ -191,6 +191,15 @@ const EXPLICIT_FILE_RULES = new Map([
         [[/defaultAuthor: "(?:Yingce|icy) 크리에이터"/g, 'defaultAuthor: "icy 크리에이터"']],
     ],
     [
+        "web/src/pages/bridge/index.tsx",
+        [
+            [
+                /<span className="bridge-sidebar-kicker">(?:YINGCE|ICY) BRIDGE<\/span>/g,
+                '<span className="bridge-sidebar-kicker">ICY BRIDGE</span>',
+            ],
+        ],
+    ],
+    [
         "web/src/pages/welcome/index.tsx",
         [
             [
@@ -344,6 +353,11 @@ function runSelfTests() {
     assert.equal(transformFile("web/src/pages/welcome/contributors-card.tsx", contributorsInput, false), contributorsExpected);
     assert.equal(transformFile("web/src/pages/welcome/contributors-card.tsx", contributorsExpected, false), contributorsExpected);
 
+    const bridgeKickerInput = '<span className="bridge-sidebar-kicker">YINGCE BRIDGE</span>';
+    const bridgeKickerExpected = '<span className="bridge-sidebar-kicker">ICY BRIDGE</span>';
+    assert.equal(transformFile("web/src/pages/bridge/index.tsx", bridgeKickerInput, false), bridgeKickerExpected);
+    assert.equal(transformFile("web/src/pages/bridge/index.tsx", bridgeKickerExpected, false), bridgeKickerExpected);
+
     const scriptPath = fileURLToPath(import.meta.url);
     const runCheckWithFiles = (files) => {
         const tmpRoot = mkdtempSync(path.join(tmpdir(), "rebrand-self-test-"));
@@ -368,12 +382,18 @@ function runSelfTests() {
     const okRes = runCheckWithFiles({
         "backend/builtin/test.md": "适合创优采用；符合创优规范；登录创优账号；结合创优；摄影策略、电影策划、影策略、影策划、合影策划、影策短剧制作工作流/demo、影策中转、创优",
         "backend/builtin/protected-only.md": "摄影策略、影策短剧制作工作流/demo、影策中转",
+        "web/src/pages/bridge/index.tsx": bridgeKickerExpected,
         "web/src/pages/welcome/index.tsx": welcomeIndexExpected,
         "web/src/pages/welcome/contributors-card.tsx": contributorsExpected,
     });
     assert.equal(okRes.status, 0, `期望合法文案与跳过保护词均通过 --check：${okRes.stderr}`);
     assert.match(okRes.stdout, /backend\/builtin\/test\.md:1/);
     assert.ok(!okRes.stdout.includes("protected-only.md"), "PROTECTED_TOKENS 不应出现在跳过保护词列表");
+
+    const staleBridgeRes = runCheckWithFiles({
+        "web/src/pages/bridge/index.tsx": bridgeKickerInput,
+    });
+    assert.equal(staleBridgeRes.status, 1, "期望 --check 检出未替换的 /bridge 侧栏字标");
 
     const staleUrlRes = runCheckWithFiles({
         "web/src/pages/welcome/index.tsx": welcomeIndexInput,
