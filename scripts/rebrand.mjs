@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 /**
- * 创优（icy / ICY STUDIO）幂等品牌替换脚本
+ * 爱创优（icy / ICY STUDIO）幂等品牌替换脚本
  *
  * 作用：
- *   把用户可见的品牌标识统一为「创优」（中文）、「icy」（英文 slug / i18n）与「ICY STUDIO」（侧栏字标）。
+ *   把用户可见的品牌标识统一为「爱创优」（中文）、「icy」（英文 slug / i18n）与「ICY STUDIO」（侧栏字标）。
  *   脚本同时兼容从上游原版（影策 / open-ai-canvas / YINGCE STUDIO / Yingce / 영책）
- *   或从上一轮二开（红手印 / redith / REDITH STUDIO）出发，并且可重复运行（幂等，二次运行零 diff）。
+ *   或从历史二开（红手印 / redith / REDITH STUDIO / 创优）出发，并且可重复运行（幂等，二次运行零 diff）。
  *
  * 同步上游后重跑步骤：
  *   1. git fetch upstream && git merge upstream/main   # 或 rebase 到最新上游
@@ -30,7 +30,7 @@ import { fileURLToPath } from "node:url";
 const DEFAULT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
 /**
- * 明确清单：仅在这些文件中执行「影策 / 红手印 -> 创优」替换。
+ * 明确清单：仅在这些文件中执行「影策 / 红手印 / 创优 -> 爱创优」替换。
  * 不在此清单且不在受控 glob 中的目录（如 plugin-packages/、scripts/provider-catalog/、
  * docs/design/、docs/content/docs/progress/、CHANGELOG.md、tools/newapi-video/ 等）不会被触碰。
  */
@@ -230,7 +230,8 @@ const PROTECTED_TOKENS = [
  * 通用子串保护：匹配“影策”时仅跳过前字为摄/电（摄影、电影）或后字为划/略的词组（如影策略、影策划、合影策划）。
  */
 const SAFE_YINGCE_PATTERN = /(?<![摄电])影策(?![划略])/g;
-const SUSPICIOUS_CHUANGYOU_PATTERN = /[摄电]创优|创优[划略]/g;
+const SAFE_CHUANGYOU_PATTERN = /(?<!爱)创优/g;
+const SUSPICIOUS_AICHUANGYOU_PATTERN = /[摄电]爱创优|爱创优[划略]|爱爱创优/g;
 
 function parseArgs(argv) {
     const options = { dryRun: false, check: false, selfTest: false, root: DEFAULT_ROOT };
@@ -273,16 +274,17 @@ function replaceChineseBrand(content) {
     for (const [token, placeholder] of PROTECTED_TOKENS) {
         text = text.replaceAll(token, placeholder);
     }
-    text = text.replace(SAFE_YINGCE_PATTERN, "创优");
-    text = text.replaceAll("红手印", "创优");
+    text = text.replace(SAFE_YINGCE_PATTERN, "爱创优");
+    text = text.replaceAll("红手印", "爱创优");
+    text = text.replace(SAFE_CHUANGYOU_PATTERN, "爱创优");
     for (const [token, placeholder] of PROTECTED_TOKENS) {
         text = text.replaceAll(placeholder, token);
     }
     return text;
 }
 
-function findSuspiciousChuangyou(content) {
-    return [...content.matchAll(SUSPICIOUS_CHUANGYOU_PATTERN)].map((match) => match[0]);
+function findSuspiciousAichuangyou(content) {
+    return [...content.matchAll(SUSPICIOUS_AICHUANGYOU_PATTERN)].map((match) => match[0]);
 }
 
 function findSkippedProtectedYingce(content) {
@@ -295,7 +297,7 @@ function findSkippedProtectedYingce(content) {
         for (const [token] of PROTECTED_TOKENS) {
             masked = masked.replaceAll(token, "\uE000".repeat(token.length));
         }
-        const afterSafeReplace = masked.replace(SAFE_YINGCE_PATTERN, "创优");
+        const afterSafeReplace = masked.replace(SAFE_YINGCE_PATTERN, "爱创优");
         const matchIdx = afterSafeReplace.indexOf("影策");
         if (matchIdx === -1) continue;
         const trimmed = line.trim();
@@ -325,12 +327,12 @@ function transformFile(relPath, content, enableChineseBrand) {
 }
 
 function runSelfTests() {
-    assert.equal(replaceChineseBrand("适合影策采用"), "适合创优采用");
-    assert.equal(replaceChineseBrand("登录影策账号"), "登录创优账号");
-    assert.equal(replaceChineseBrand("结合影策"), "结合创优");
-    assert.equal(replaceChineseBrand("配合影策使用"), "配合创优使用");
-    assert.equal(replaceChineseBrand("符合影策规范"), "符合创优规范");
-    assert.equal(replaceChineseBrand("整合影策"), "整合创优");
+    assert.equal(replaceChineseBrand("适合影策采用"), "适合爱创优采用");
+    assert.equal(replaceChineseBrand("登录影策账号"), "登录爱创优账号");
+    assert.equal(replaceChineseBrand("结合影策"), "结合爱创优");
+    assert.equal(replaceChineseBrand("配合影策使用"), "配合爱创优使用");
+    assert.equal(replaceChineseBrand("符合影策规范"), "符合爱创优规范");
+    assert.equal(replaceChineseBrand("整合影策"), "整合爱创优");
     assert.equal(replaceChineseBrand("摄影策略"), "摄影策略");
     assert.equal(replaceChineseBrand("摄红手印略"), "摄影策略");
     assert.equal(replaceChineseBrand("电影策划"), "电影策划");
@@ -339,9 +341,14 @@ function runSelfTests() {
     assert.equal(replaceChineseBrand("合影策划"), "合影策划");
     assert.equal(replaceChineseBrand("影策短剧制作工作流/demo"), "影策短剧制作工作流/demo");
     assert.equal(replaceChineseBrand("影策中转"), "影策中转");
-    assert.equal(replaceChineseBrand("影策"), "创优");
-    assert.equal(replaceChineseBrand("欢迎使用影策工作台"), "欢迎使用创优工作台");
-    assert.equal(replaceChineseBrand("红手印"), "创优");
+    assert.equal(replaceChineseBrand("影策"), "爱创优");
+    assert.equal(replaceChineseBrand("欢迎使用影策工作台"), "欢迎使用爱创优工作台");
+    assert.equal(replaceChineseBrand("红手印"), "爱创优");
+    assert.equal(replaceChineseBrand("创优"), "爱创优");
+    assert.equal(replaceChineseBrand("欢迎使用创优工作台"), "欢迎使用爱创优工作台");
+    assert.equal(replaceChineseBrand("爱创优"), "爱创优");
+    assert.equal(replaceChineseBrand("欢迎使用爱创优工作台"), "欢迎使用爱创优工作台");
+    assert.equal(replaceChineseBrand(replaceChineseBrand("影策、红手印、创优、爱创优、摄影策略")), "爱创优、爱创优、爱创优、爱创优、摄影策略");
 
     const welcomeIndexInput = 'const github = "https://github.com/ddcat-ai/open-ai-canvas";';
     const welcomeIndexExpected = 'const github = "https://github.com/huawuhen/cyo-aicanvas";';
@@ -373,14 +380,14 @@ function runSelfTests() {
         }
     };
 
-    for (const badToken of ["摄创优", "电创优", "创优划", "创优略"]) {
+    for (const badToken of ["摄爱创优", "电爱创优", "爱创优划", "爱创优略", "爱爱创优"]) {
         const res = runCheckWithFiles({ "backend/builtin/test.md": `包含疑似词组：${badToken}` });
         assert.equal(res.status, 1, `期望 --check 检出 ${badToken} 并返回退出码 1`);
         assert.match(res.stderr, new RegExp(badToken));
     }
 
     const okRes = runCheckWithFiles({
-        "backend/builtin/test.md": "适合创优采用；符合创优规范；登录创优账号；结合创优；摄影策略、电影策划、影策略、影策划、合影策划、影策短剧制作工作流/demo、影策中转、创优",
+        "backend/builtin/test.md": "适合爱创优采用；符合爱创优规范；登录爱创优账号；结合爱创优；摄影策略、电影策划、影策略、影策划、合影策划、影策短剧制作工作流/demo、影策中转、爱创优",
         "backend/builtin/protected-only.md": "摄影策略、影策短剧制作工作流/demo、影策中转",
         "web/src/pages/bridge/index.tsx": bridgeKickerExpected,
         "web/src/pages/welcome/index.tsx": welcomeIndexExpected,
@@ -389,6 +396,11 @@ function runSelfTests() {
     assert.equal(okRes.status, 0, `期望合法文案与跳过保护词均通过 --check：${okRes.stderr}`);
     assert.match(okRes.stdout, /backend\/builtin\/test\.md:1/);
     assert.ok(!okRes.stdout.includes("protected-only.md"), "PROTECTED_TOKENS 不应出现在跳过保护词列表");
+
+    const staleChuangyouRes = runCheckWithFiles({
+        "backend/builtin/test.md": "欢迎使用创优工作台",
+    });
+    assert.equal(staleChuangyouRes.status, 1, "期望 --check 检出尚未替换为爱创优的创优文案");
 
     const staleBridgeRes = runCheckWithFiles({
         "web/src/pages/bridge/index.tsx": bridgeKickerInput,
@@ -400,7 +412,7 @@ function runSelfTests() {
     });
     assert.equal(staleUrlRes.status, 1, "期望 --check 检出未替换的欢迎页 GitHub 链接");
 
-    console.log("[rebrand] 自测全部通过（replaceChineseBrand、展示链接规则与 --check 检出）。");
+    console.log("[rebrand] 自测全部通过（replaceChineseBrand、幂等性、展示链接规则与 --check 检出）。");
 }
 
 function main() {
@@ -441,7 +453,7 @@ function main() {
             }
         }
         if (options.check && chineseBrandTargets.has(relPath)) {
-            const suspicious = findSuspiciousChuangyou(original);
+            const suspicious = findSuspiciousAichuangyou(original);
             if (suspicious.length > 0) {
                 suspiciousFiles.push({ file: relPath, matches: [...new Set(suspicious)] });
             }
@@ -468,7 +480,7 @@ function main() {
                 for (const file of changedFiles) console.error(`  - ${file}`);
             }
             if (suspiciousFiles.length > 0) {
-                console.error(`[rebrand] 检查未通过：以下 ${suspiciousFiles.length} 个受控文件疑似存在“创优”误替换词组：`);
+                console.error(`[rebrand] 检查未通过：以下 ${suspiciousFiles.length} 个受控文件疑似存在“爱创优”误替换或重复替换词组：`);
                 for (const entry of suspiciousFiles) {
                     console.error(`  - ${entry.file}: ${entry.matches.join(", ")}`);
                 }
