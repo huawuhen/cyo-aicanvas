@@ -23,9 +23,9 @@ const (
 	siteMetadataStart = "<!--site-metadata:start-->"
 	siteMetadataEnd   = "<!--site-metadata:end-->"
 
-	defaultSiteBrandName   = "创优"
-	defaultSiteTitle       = "创优"
-	defaultSiteDescription = "创优，面向 AI 影视与短剧创作的工作台。"
+	defaultSiteBrandName   = "爱创优"
+	defaultSiteTitle       = "爱创优"
+	defaultSiteDescription = "爱创优，面向 AI 影视与短剧创作的工作台。"
 	defaultSiteIcon        = "/favicon.ico"
 	defaultSiteTouchIcon   = "/apple-touch-icon.png"
 )

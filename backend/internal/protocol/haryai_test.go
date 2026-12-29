@@ -144,7 +144,7 @@ func TestHaryAISendsReferencesInline(t *testing.T) {
 		Model:  "doubao-seedance-2-5-flash-261115",
 		Prompt: "参考图1 里的人走进咖啡馆",
 		Images: []MediaReference{
-			// A canvas resource: 创优 keeps its own URL beside the inlined bytes.
+			// A canvas resource: 爱创优 keeps its own URL beside the inlined bytes.
 			{URL: "http://47.100.97.117:3000/api/public/resources/x/file", DataURL: inline, Role: "reference_image", Order: 1},
 			// A public URL with no bytes goes as is.
 			{URL: "https://cdn.example/second.png", Role: "reference_image", Order: 2},
@@ -229,7 +229,7 @@ func TestHaryAIHappyWanReferencesInline(t *testing.T) {
 		Model:  "happywan",
 		Prompt: "图1 里的人物走进视频1 的场景，配上音频1 的环境声",
 		Inputs: []MediaReference{
-			// Canvas resources: 创优's own URL beside the inlined bytes.
+			// Canvas resources: 爱创优's own URL beside the inlined bytes.
 			{URL: "http://47.100.97.117:3000/api/public/resources/a/file", DataURL: audio, Kind: "audio", Role: "reference_audio", Order: 3, Metadata: map[string]any{"durationMs": 8000}},
 			{URL: "http://47.100.97.117:3000/api/public/resources/i/file", DataURL: image, Kind: "image", Role: "reference_image", Order: 1},
 			{URL: "http://47.100.97.117:3000/api/public/resources/v/file", DataURL: video, Kind: "video", Role: "reference_video", Order: 2, Metadata: map[string]any{"durationMs": 5000}},
@@ -303,7 +303,7 @@ func TestHaryAIHappyWanEditAndExtend(t *testing.T) {
 		task      string
 		duration  float64
 	}{
-		// 创优's video edit operations (canvas 视频续写, 局部修改, …); the canvas's ratio and duration don't apply.
+		// 爱创优's video edit operations (canvas 视频续写, 局部修改, …); the canvas's ratio and duration don't apply.
 		{"extend", nil, "extend", 8},
 		{"inpaint", nil, "edit", -1},
 		{"replace_element", nil, "edit", -1},
