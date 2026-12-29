@@ -363,9 +363,9 @@ func defaultPreconfiguredSystemChannels() []preConfiguredChannel {
 		// (/api/pricing 与卡片详情)。人民币报价与项目积分按 1:1 写入（1 积分 = 1_000_000 微积分）。
 		// 协议里的通用时长/参考图上限须不小于这里最大的 durationMax / maxImages；各模型仍按自己的范围在任务准入时校验。
 		{
-			name:          "喵呜渠道",
-			baseURL:       "https://api.miaowuai.store",
-			apiKey:        "sk-LgiKAA4bvhyMOmNSCRB6WlBKSv3OuB7WPNyeF2xcL0HyJlEN",
+			name:    "喵呜渠道",
+			baseURL: "https://api.miaowuai.store",
+			apiKey:  "sk-LgiKAA4bvhyMOmNSCRB6WlBKSv3OuB7WPNyeF2xcL0HyJlEN",
 			retiredModels: []string{
 				"gpt-image-2.5-sunburst",
 				"midjourney-mj-v8.2",
