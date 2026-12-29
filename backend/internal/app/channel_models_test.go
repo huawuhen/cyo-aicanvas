@@ -1,10 +1,15 @@
 package app
 
 import (
+	"context"
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"reflect"
 	"testing"
 
 	"yingce/backend/internal/model"
+	"yingce/backend/internal/protocol"
 )
 
 func mustEncodeModelCapabilityConfig(t *testing.T, config *ModelCapabilityConfig) string {
@@ -255,7 +260,7 @@ func TestEnsurePreconfiguredSystemChannelsSyncsMiaowuModelsAndRetiresLegacy(t *t
 		Name:       "喵呜渠道",
 		BaseURL:    "https://api.miaowuai.store",
 		APIFormat:  "openai",
-		ModelsJSON: `["gpt-image-2.5-sunburst","midjourney-mj-v8.2","nano-banana-3","seedance-2.5-flash","seedance-2.6-deal"]`,
+		ModelsJSON: `["gpt-image-2.5-sunburst","midjourney-mj-v8.2","nano-banana-3","doubao-seedance-2.0-fast","seedance-2.0-fast","seedance-2.0-fast-slow","seedance-2.5-pro","seedance-2.5-deal","seedance-2.6-deal-T","seedance-2.5-flash","seedance-2.6-deal"]`,
 	}
 	if err := db.Create(&legacyChannel).Error; err != nil {
 		t.Fatal(err)
@@ -266,6 +271,12 @@ func TestEnsurePreconfiguredSystemChannelsSyncsMiaowuModelsAndRetiresLegacy(t *t
 		{ID: "MODEL_LEGACY_3", ChannelID: legacyChannel.ID, ModelKey: "nano-banana-3", ProviderModelKey: "nano-banana-3", DisplayName: "Nano Banana 3", Capability: "image", Protocol: "miaowu-images", BillingMode: "fixed_request", Enabled: true, PriceConfigured: true, PriceVersion: 1, CapabilityConfigJSON: `{"version":1}`},
 		{ID: "MODEL_LEGACY_4", ChannelID: legacyChannel.ID, ModelKey: "seedance-2.5-flash", ProviderModelKey: "seedance-2.5-flash", DisplayName: "Seedance 2.5 Flash", Capability: "video", Protocol: "miaowu-videos", BillingMode: "fixed_request", Enabled: true, PriceConfigured: true, PriceVersion: 1, CapabilityConfigJSON: `{"version":1,"video":{"resolutions":["720p"]}}`},
 		{ID: "MODEL_LEGACY_5", ChannelID: legacyChannel.ID, ModelKey: "seedance-2.6-deal", ProviderModelKey: "seedance-2.6-deal", DisplayName: "Seedance 2.6 Deal", Capability: "video", Protocol: "miaowu-videos", BillingMode: "fixed_request", Enabled: true, PriceConfigured: true, PriceVersion: 1, CapabilityConfigJSON: `{"version":1,"video":{"resolutions":["720p"]}}`},
+		{ID: "MODEL_LEGACY_6", ChannelID: legacyChannel.ID, ModelKey: "doubao-seedance-2.0-fast", ProviderModelKey: "doubao-seedance-2.0-fast", DisplayName: "Seedance 2.0 Fast（豆包）", Capability: "video", Protocol: "miaowu-videos", BillingMode: "fixed_request", Enabled: true, PriceConfigured: true, PriceVersion: 1, CapabilityConfigJSON: `{"version":1,"video":{"resolutions":["720p"]}}`},
+		{ID: "MODEL_LEGACY_7", ChannelID: legacyChannel.ID, ModelKey: "seedance-2.0-fast", ProviderModelKey: "seedance-2.0-fast", DisplayName: "Seedance 2.0 Fast", Capability: "video", Protocol: "miaowu-videos", BillingMode: "fixed_request", Enabled: true, PriceConfigured: true, PriceVersion: 1, CapabilityConfigJSON: `{"version":1,"video":{"resolutions":["720p"]}}`},
+		{ID: "MODEL_LEGACY_8", ChannelID: legacyChannel.ID, ModelKey: "seedance-2.0-fast-slow", ProviderModelKey: "seedance-2.0-fast-slow", DisplayName: "Seedance 2.0 Fast Slow", Capability: "video", Protocol: "miaowu-videos", BillingMode: "per_second", Enabled: true, PriceConfigured: true, PriceVersion: 1, CapabilityConfigJSON: `{"version":1,"video":{"resolutions":["720p"]}}`},
+		{ID: "MODEL_LEGACY_9", ChannelID: legacyChannel.ID, ModelKey: "seedance-2.5-pro", ProviderModelKey: "seedance-2.5-pro", DisplayName: "Seedance 2.5 Pro", Capability: "video", Protocol: "miaowu-videos", BillingMode: "fixed_request", Enabled: true, PriceConfigured: true, PriceVersion: 1, CapabilityConfigJSON: `{"version":1,"video":{"resolutions":["720p"]}}`},
+		{ID: "MODEL_LEGACY_10", ChannelID: legacyChannel.ID, ModelKey: "seedance-2.5-deal", ProviderModelKey: "seedance-2.5-deal", DisplayName: "Seedance 2.5 Deal", Capability: "video", Protocol: "miaowu-videos", BillingMode: "per_second", Enabled: true, PriceConfigured: true, PriceVersion: 1, CapabilityConfigJSON: `{"version":1,"video":{"resolutions":["720p"]}}`},
+		{ID: "MODEL_LEGACY_11", ChannelID: legacyChannel.ID, ModelKey: "seedance-2.6-deal-T", ProviderModelKey: "seedance-2.6-deal-T", DisplayName: "Seedance 2.6 Deal T", Capability: "video", Protocol: "miaowu-videos", BillingMode: "fixed_request", Enabled: true, PriceConfigured: true, PriceVersion: 1, CapabilityConfigJSON: `{"version":1,"video":{"resolutions":["720p"]}}`},
 	}
 	for i := range legacyModels {
 		if err := db.Create(&legacyModels[i]).Error; err != nil {
@@ -297,13 +308,23 @@ func TestEnsurePreconfiguredSystemChannelsSyncsMiaowuModelsAndRetiresLegacy(t *t
 		byKey[item.ModelKey] = item
 	}
 
-	for _, retired := range []string{"gpt-image-2.5-sunburst", "midjourney-mj-v8.2", "nano-banana-3"} {
+	for _, retired := range []string{
+		"gpt-image-2.5-sunburst",
+		"midjourney-mj-v8.2",
+		"nano-banana-3",
+		"doubao-seedance-2.0-fast",
+		"seedance-2.0-fast",
+		"seedance-2.0-fast-slow",
+		"seedance-2.5-pro",
+		"seedance-2.5-deal",
+		"seedance-2.6-deal-T",
+	} {
 		if _, exists := byKey[retired]; exists {
 			t.Fatalf("retired model %q should have been deleted", retired)
 		}
 	}
-	if len(byKey) != 15 {
-		t.Fatalf("miaowu channel model count = %d, want 15 (1 image + 14 video)", len(byKey))
+	if len(byKey) != 11 {
+		t.Fatalf("miaowu channel model count = %d, want 11 (2 image + 9 video)", len(byKey))
 	}
 
 	gptImage2, ok := byKey["GPT-image-2"]
@@ -322,6 +343,30 @@ func TestEnsurePreconfiguredSystemChannelsSyncsMiaowuModelsAndRetiresLegacy(t *t
 	}
 	if imgCfg.Image.Resolution.Default != "1080p" || len(imgCfg.Image.Size.Values) != 5 || imgCfg.Image.References.MaxImages != 5 {
 		t.Fatalf("GPT-image-2 capability = %+v", imgCfg.Image)
+	}
+
+	flare, ok := byKey["GPT Image 2.6 Flare"]
+	if !ok {
+		t.Fatalf("GPT Image 2.6 Flare missing from miaowu channel")
+	}
+	if flare.ProviderModelKey != "GPT Image 2.6 Flare" || flare.DisplayName != "GPT Image 2.6 Flare" || flare.ChannelLabel != "喵呜" || flare.Protocol != "miaowu-images" {
+		t.Fatalf("GPT Image 2.6 Flare identity = %+v", flare)
+	}
+	if flare.BillingMode != "fixed_request" || flare.UnitPriceMicrocredits != 40_000 || len(flare.PriceTiers) != 1 || flare.PriceTiers[0].UnitPriceMicrocredits != 40_000 {
+		t.Fatalf("GPT Image 2.6 Flare pricing = mode:%s unit:%d tiers:%+v", flare.BillingMode, flare.UnitPriceMicrocredits, flare.PriceTiers)
+	}
+	if !flare.PriceTiers[0].CostPricing.Configured || flare.PriceTiers[0].CostPricing.UnitPriceMicrocredits != 40_000 {
+		t.Fatalf("GPT Image 2.6 Flare costPricing = %+v, want configured 40_000 (0%% markup)", flare.PriceTiers[0].CostPricing)
+	}
+	flareCfg, err := DecodeModelCapabilityConfig(flare.CapabilityConfigJSON)
+	if err != nil || flareCfg == nil || flareCfg.Image == nil {
+		t.Fatalf("GPT Image 2.6 Flare capability decode error = %v", err)
+	}
+	wantFlareRatios := []string{"1:1", "16:9", "4:3", "9:16", "3:4", "21:9"}
+	if !flareCfg.Image.Resolution.Supported || !reflect.DeepEqual(flareCfg.Image.Resolution.Values, []string{"1080p"}) || flareCfg.Image.Resolution.Default != "1080p" ||
+		flareCfg.Image.Size.Parameter != "aspect_ratio" || !reflect.DeepEqual(flareCfg.Image.Size.Values, wantFlareRatios) || flareCfg.Image.Size.Default != "16:9" ||
+		flareCfg.Image.References.MaxImages != 10 || flareCfg.Image.MaxOutputs != 1 {
+		t.Fatalf("GPT Image 2.6 Flare capability = %+v", flareCfg.Image)
 	}
 
 	flash := byKey["seedance-2.5-flash"]
@@ -520,5 +565,287 @@ func TestEnsurePreconfiguredSystemChannelsDisablesInUseRetiredModel(t *testing.T
 	}
 	if updated.Enabled {
 		t.Fatalf("in-use retired model should be disabled")
+	}
+}
+
+func TestMiaowuPresetRetires7ModelsAndPreservesKeptHashes(t *testing.T) {
+	var miaowu preConfiguredChannel
+	for _, ch := range defaultPreconfiguredSystemChannels() {
+		if ch.baseURL == "https://api.miaowuai.store" {
+			miaowu = ch
+			break
+		}
+	}
+	if miaowu.baseURL == "" {
+		t.Fatal("miaowu preset channel not found")
+	}
+
+	retiredSet := make(map[string]bool, len(miaowu.retiredModels))
+	for _, key := range miaowu.retiredModels {
+		retiredSet[key] = true
+	}
+	activeSet := make(map[string]preChannelModel, len(miaowu.models))
+	for _, m := range miaowu.models {
+		activeSet[m.modelKey] = m
+	}
+
+	targetRetired := []string{
+		"gpt-image-2.5-sunburst",
+		"doubao-seedance-2.0-fast",
+		"seedance-2.0-fast",
+		"seedance-2.0-fast-slow",
+		"seedance-2.5-pro",
+		"seedance-2.5-deal",
+		"seedance-2.6-deal-T",
+	}
+	for _, key := range targetRetired {
+		if !retiredSet[key] {
+			t.Fatalf("model %q must be in miaowu retiredModels", key)
+		}
+		if _, active := activeSet[key]; active {
+			t.Fatalf("retired model %q must not be in miaowu active models", key)
+		}
+	}
+	if _, keepDeal := activeSet["seedance-2.0-fast-deal"]; !keepDeal {
+		t.Fatal("seedance-2.0-fast-deal must remain in miaowu active models")
+	}
+
+	// Simulate an existing instance where all kept models already synced with their preset hashes
+	// and an admin manually repriced GPT-image-2; adding GPT Image 2.6 Flare must leave kept
+	// models' price_version, updated_at, and manual prices untouched.
+	svc, _ := newChannelModelTestService(t)
+	admin := &model.User{ID: "admin", Role: model.UserRoleAdmin}
+
+	previousModels := make([]preChannelModel, 0, len(miaowu.models)-1)
+	for _, m := range miaowu.models {
+		if m.modelKey == "GPT Image 2.6 Flare" {
+			continue
+		}
+		previousModels = append(previousModels, m)
+	}
+	beforePreset := miaowu
+	beforePreset.models = previousModels
+	if err := svc.syncPreconfiguredSystemChannels([]preConfiguredChannel{beforePreset}); err != nil {
+		t.Fatalf("beforePreset sync error = %v", err)
+	}
+
+	channels, err := svc.repo.SystemChannels(true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	miaowuCh := channels[0]
+
+	gptImage2Before, err := svc.repo.ChannelModelByKeyIncludingDisabled(miaowuCh.ID, "GPT-image-2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	manualSale := int64(68_000)
+	if _, err := svc.RepriceAdminChannelModels(admin, miaowuCh.ID, []ChannelModelRepriceRequest{{
+		ModelID:      gptImage2Before.ID,
+		PriceVersion: gptImage2Before.PriceVersion,
+		PriceTiers: []ChannelModelTierRepriceRequest{{
+			ID:           gptImage2Before.PriceTiers[0].ID,
+			PriceVersion: gptImage2Before.PriceTiers[0].PriceVersion,
+			Prices:       map[string]*int64{"unitPriceMicrocredits": &manualSale},
+		}},
+	}}); err != nil {
+		t.Fatalf("RepriceAdminChannelModels() error = %v", err)
+	}
+	gptImage2Edited, err := svc.repo.ChannelModelByKeyIncludingDisabled(miaowuCh.ID, "GPT-image-2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	deal26Before, err := svc.repo.ChannelModelByKeyIncludingDisabled(miaowuCh.ID, "seedance-2.6-deal")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if err := svc.syncPreconfiguredSystemChannels([]preConfiguredChannel{miaowu}); err != nil {
+		t.Fatalf("upgrade sync error = %v", err)
+	}
+
+	gptImage2After, err := svc.repo.ChannelModelByKeyIncludingDisabled(miaowuCh.ID, "GPT-image-2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if gptImage2After.PriceVersion != gptImage2Edited.PriceVersion || !gptImage2After.UpdatedAt.Equal(gptImage2Edited.UpdatedAt) || gptImage2After.UnitPriceMicrocredits != manualSale {
+		t.Fatalf("GPT-image-2 changed during Flare addition: before(ver=%d,at=%v,unit=%d) after(ver=%d,at=%v,unit=%d)",
+			gptImage2Edited.PriceVersion, gptImage2Edited.UpdatedAt, gptImage2Edited.UnitPriceMicrocredits,
+			gptImage2After.PriceVersion, gptImage2After.UpdatedAt, gptImage2After.UnitPriceMicrocredits)
+	}
+	deal26After, err := svc.repo.ChannelModelByKeyIncludingDisabled(miaowuCh.ID, "seedance-2.6-deal")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if deal26After.PriceVersion != deal26Before.PriceVersion || !deal26After.UpdatedAt.Equal(deal26Before.UpdatedAt) {
+		t.Fatalf("seedance-2.6-deal changed during Flare addition: before(ver=%d,at=%v) after(ver=%d,at=%v)",
+			deal26Before.PriceVersion, deal26Before.UpdatedAt, deal26After.PriceVersion, deal26After.UpdatedAt)
+	}
+
+	flare, err := svc.repo.ChannelModelByKeyIncludingDisabled(miaowuCh.ID, "GPT Image 2.6 Flare")
+	if err != nil {
+		t.Fatalf("GPT Image 2.6 Flare not created on upgrade: %v", err)
+	}
+	if flare.UnitPriceMicrocredits != 40_000 || !flare.PriceTiers[0].CostPricing.Configured || flare.PriceTiers[0].CostPricing.UnitPriceMicrocredits != 40_000 {
+		t.Fatalf("GPT Image 2.6 Flare upgrade pricing = %+v", flare.PriceTiers)
+	}
+}
+
+func TestMiaowuSpacedModelIDCompatibility(t *testing.T) {
+	allowLoopbackProviderTest(t)
+	adapter, err := protocol.LoadManifest([]byte(`{
+		"apiVersion": "yingce.plugin/v2",
+		"id": "miaowu-images",
+		"version": "1.0.0",
+		"name": "Miaowu Images",
+		"author": "Test",
+		"documentation": "# Test",
+		"contributes": {
+			"providers": [{
+				"id": "miaowu-images",
+				"label": "Miaowu Images",
+				"capabilities": ["image"],
+				"scopes": ["canvas"],
+				"create": {
+					"method": "POST",
+					"path": "/v1/images",
+					"contentType": "application/json",
+					"body": {
+						"model": {"$ref": "request.model"},
+						"prompt": {"$ref": "request.prompt"},
+						"ratio": {"$ref": "request.aspectRatio"},
+						"resolution": {"$ref": "request.resolution"}
+					}
+				},
+				"response": {
+					"taskIdPaths": ["id"]
+				}
+			}]
+		}
+	}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	registry, err := protocol.NewRegistry(adapter)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	svc, db := newChannelModelTestService(t)
+	svc.pluginRuntime = &pluginRuntime{registry: registry}
+	if err := db.AutoMigrate(&model.CreditAccount{}, &model.CreditLedgerEntry{}, &model.BillingOrder{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.EnsureDefaultUserGroup(); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.EnsureSystemChannelModels(); err != nil {
+		t.Fatalf("EnsureSystemChannelModels() error = %v", err)
+	}
+
+	channels, err := svc.repo.SystemChannels(true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var miaowuCh model.ModelChannel
+	for _, ch := range channels {
+		if ch.BaseURL == "https://api.miaowuai.store" {
+			miaowuCh = ch
+			break
+		}
+	}
+	if miaowuCh.ID == "" {
+		t.Fatal("miaowu channel not found")
+	}
+
+	const spacedID = "GPT Image 2.6 Flare"
+	modelKey, providerModelKey, capability, proto, err := normalizeChannelModelContractWithRegistry(registry, &miaowuCh, ChannelModelRequest{
+		ModelKey:   "  " + spacedID + "  ",
+		Capability: "image",
+		Protocol:   "miaowu-images",
+	})
+	if err != nil {
+		t.Fatalf("normalizeChannelModelContractWithRegistry() error = %v", err)
+	}
+	if modelKey != spacedID || providerModelKey != spacedID || capability != "image" || proto != "miaowu-images" {
+		t.Fatalf("normalized contract = %q, %q, %q, %q", modelKey, providerModelKey, capability, proto)
+	}
+
+	cm, err := svc.SystemChannelModel(miaowuCh.ID, spacedID)
+	if err != nil || cm.ModelKey != spacedID {
+		t.Fatalf("SystemChannelModel(%q) = %+v, err=%v", spacedID, cm, err)
+	}
+
+	quote, err := svc.QuoteChannelModel(testGroupUserID(svc), ChannelModelQuoteRequest{
+		ChannelID: miaowuCh.ID,
+		ModelKey:  spacedID,
+		Intent: ModelRequestIntent{
+			Capability: "image",
+			Options:    map[string]any{"size": "16:9", "imageResolution": "1080p"},
+		},
+	})
+	if err != nil {
+		t.Fatalf("QuoteChannelModel(1080p) error = %v", err)
+	}
+	if quote.BillingMode != "fixed_request" || quote.Quantity != 1 || quote.AmountMicrocredits != 40_000 {
+		t.Fatalf("QuoteChannelModel(1080p) = %+v, want fixed_request qty=1 amount=40000", quote)
+	}
+
+	if _, err := svc.QuoteChannelModel(testGroupUserID(svc), ChannelModelQuoteRequest{
+		ChannelID: miaowuCh.ID,
+		ModelKey:  spacedID,
+		Intent: ModelRequestIntent{
+			Capability: "image",
+			Options:    map[string]any{"size": "16:9", "imageResolution": "2K"},
+		},
+	}); err == nil {
+		t.Fatal("QuoteChannelModel(2K) should fail while only 1080p is enabled")
+	}
+
+	var receivedModel string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body map[string]any
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			t.Error(err)
+			return
+		}
+		receivedModel, _ = body["model"].(string)
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"id":"img-task-1"}`))
+	}))
+	defer server.Close()
+
+	input := quoteInput(ModelRequestIntent{
+		Capability: "image",
+		Options:    map[string]any{"size": "21:9", "imageResolution": "1080p"},
+	}, spacedID)
+	input["config"].(map[string]any)["channelId"] = miaowuCh.ID
+	resolved, err := svc.resolveSystemChannelModelSelection(testGroupAccess(svc), input, "canvas_image", "")
+	if err != nil {
+		t.Fatalf("resolveSystemChannelModelSelection() error = %v", err)
+	}
+	cfgMap := resolved["config"].(map[string]any)
+	spec, err := adapter.BuildCreate(context.Background(), protocol.RequestContext{
+		BaseURL: server.URL,
+		Request: protocolRequestFromInput(canvasGenerationInput{
+			Mode:   "image",
+			Prompt: "A cat on a windowsill",
+			Config: providerConfig{
+				InterfaceType:   stringValue(cfgMap["interfaceType"]),
+				BaseURL:         server.URL,
+				Model:           stringValue(cfgMap["providerModelKey"]),
+				Size:            stringValue(cfgMap["size"]),
+				ImageResolution: stringValue(cfgMap["imageResolution"]),
+			},
+		}),
+	})
+	if err != nil {
+		t.Fatalf("BuildCreate() error = %v", err)
+	}
+	if _, err := executeProtocolRequest(context.Background(), providerConfig{BaseURL: server.URL, APIKey: "sk-test"}, spec); err != nil {
+		t.Fatalf("executeProtocolRequest() error = %v", err)
+	}
+	if receivedModel != spacedID {
+		t.Fatalf("upstream received model = %q, want %q", receivedModel, spacedID)
 	}
 }
