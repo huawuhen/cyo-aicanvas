@@ -24,6 +24,7 @@ type VideoSettingsPanelProps = {
     operation?: string;
     config: AiConfig;
     onConfigChange: (key: "vquality" | "size" | "videoSeconds" | "videoGenerateAudio" | "videoWatermark" | "videoArkPrivateAssetUpload", value: string) => void;
+    onSeedChange?: (value: string) => void;
     theme: CanvasTheme;
     showTitle?: boolean;
     className?: string;
@@ -38,7 +39,7 @@ export function VideoSettingsPanel(props: VideoSettingsPanelProps) {
     );
 }
 
-function VideoSettingsControls({ config, operation, onConfigChange, theme, showTitle = true, className = "w-[292px] space-y-3" }: VideoSettingsPanelProps) {
+function VideoSettingsControls({ config, operation, onConfigChange, onSeedChange, theme, showTitle = true, className = "w-[292px] space-y-3" }: VideoSettingsPanelProps) {
     const modelProfile = modelCapabilityConfigFor(config, config.model).video!;
     const operationProfile = operation ? videoProfileForOperation(modelProfile, operation) : modelProfile;
     const draft = config.videoDraftMode ? operationProfile.draft : undefined;
@@ -52,7 +53,17 @@ function VideoSettingsControls({ config, operation, onConfigChange, theme, showT
     }
 
     return (
-        <VideoProfileControls profile={profile} config={config} protocol={resolveModelRequestConfig(config, config.model).interfaceType} priceTiers={priceTiers} theme={theme} onConfigChange={onConfigChange} showTitle={showTitle} className={className} />
+        <VideoProfileControls
+            profile={profile}
+            config={config}
+            protocol={resolveModelRequestConfig(config, config.model).interfaceType}
+            priceTiers={priceTiers}
+            theme={theme}
+            onConfigChange={onConfigChange}
+            onSeedChange={onSeedChange}
+            showTitle={showTitle}
+            className={className}
+        />
     );
 }
 
@@ -63,11 +74,12 @@ export function VideoProfileControls({
     priceTiers = [],
     theme,
     onConfigChange,
+    onSeedChange,
     showTitle,
     className,
 }: Omit<VideoSettingsPanelProps, "config"> & {
     profile: VideoCapabilityConfig;
-    config: Partial<Pick<AiConfig, "size" | "vquality" | "videoSeconds" | "videoGenerateAudio" | "videoWatermark">>;
+    config: Partial<Pick<AiConfig, "size" | "vquality" | "videoSeconds" | "videoGenerateAudio" | "videoWatermark" | "videoSeed">>;
     protocol?: string;
     priceTiers?: ReturnType<typeof modelPriceTiers>;
 }) {
@@ -129,6 +141,11 @@ export function VideoProfileControls({
                 <SettingGroup title="秒数" color={theme.node.muted}>
                     <VideoDurationControl profile={profile} value={Number(seconds)} theme={theme} disabled={(value) => !hasPriceTierForVideoSelection(priceTiers, resolution, value)} onChange={(value) => onConfigChange("videoSeconds", String(value))} />
                 </SettingGroup>
+                {protocol === "autodl-comfyui" && onSeedChange ? (
+                    <SettingGroup title="随机种子" color={theme.node.muted}>
+                        <VideoSeedInput value={config.videoSeed || ""} theme={theme} onChange={onSeedChange} />
+                    </SettingGroup>
+                ) : null}
                 {profile.generateAudio.supported || profile.watermark.supported ? (
                     <SettingGroup title="输出" color={theme.node.muted}>
                         <div className="grid grid-cols-2 gap-3 rounded-md px-2" style={{ background: theme.toolbar.itemHover }}>
@@ -294,6 +311,42 @@ function DimensionValue({ prefix, value, theme }: { prefix: string; value: numbe
             </span>
             <span className="min-w-0 flex-1 px-2 leading-8 tabular-nums">{value}</span>
         </div>
+    );
+}
+
+function VideoSeedInput({ value, theme, onChange }: { value: string; theme: CanvasTheme; onChange: (value: string) => void }) {
+    const commit = (input: HTMLInputElement) => {
+        const trimmed = input.value.trim();
+        if (!trimmed) {
+            input.value = "";
+            onChange("");
+            return;
+        }
+        if (/^\d+$/.test(trimmed)) {
+            input.value = trimmed;
+            onChange(trimmed);
+            return;
+        }
+        input.value = value;
+    };
+
+    return (
+        <label className="flex h-8 w-full items-center overflow-hidden rounded-md border text-[var(--fs-label)]" style={{ background: theme.toolbar.itemHover, borderColor: theme.toolbar.border, color: theme.node.text }}>
+            <input
+                key={value}
+                type="text"
+                inputMode="numeric"
+                defaultValue={value}
+                placeholder="留空随机"
+                aria-label="随机种子（可选非负整数）"
+                className="min-w-0 flex-1 bg-transparent px-2.5 outline-none"
+                onBlur={(event) => commit(event.currentTarget)}
+                onKeyDown={(event) => {
+                    if (event.key === "Enter") event.currentTarget.blur();
+                }}
+                onMouseDown={(event) => event.stopPropagation()}
+            />
+        </label>
     );
 }
 

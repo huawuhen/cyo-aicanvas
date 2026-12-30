@@ -81,6 +81,7 @@ export async function executeVideoGeneration({
             vquality: generationConfig.vquality,
             generateAudio: generationConfig.videoGenerateAudio,
             watermark: generationConfig.videoWatermark,
+            ...(generationConfig.videoSeed ? { videoSeed: generationConfig.videoSeed } : {}),
             references: generationReferenceUrls(generationContext),
             ...videoGenerationMetadata,
             videoDraftStage: draftMode ? "draft_generating" : undefined,

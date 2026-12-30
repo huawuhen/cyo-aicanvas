@@ -113,10 +113,11 @@ func (s *Service) EnsureSystemChannelModels() error {
 const preconfiguredChannelModelHashesKey = "preconfigured_channel_model_hashes"
 
 type preChannelLimits struct {
-	durationMin, durationMax, durationDefault int
-	ratios, resolutions                       []string
-	defaultRatio, defaultResolution           string
-	maxImages, maxVideos, maxAudios           int
+	durationMin, durationMax, durationDefault  int
+	ratios, resolutions                        []string
+	defaultRatio, defaultResolution            string
+	minImages, maxImages, maxVideos, maxAudios int
+	promptMaxChars                             int
 }
 
 type preChannelTier struct {
@@ -161,15 +162,24 @@ func preconfiguredChannelModelCapabilityConfig(m preChannelModel) *ModelCapabili
 	}
 	if m.capability == "video" {
 		operations := []string{"text_to_video", "image_to_video"}
+		defaultOperation := "text_to_video"
+		if c.minImages > 0 {
+			operations = []string{"image_to_video"}
+			defaultOperation = "image_to_video"
+		}
 		if c.maxVideos > 0 || c.maxImages > 2 {
 			operations = append(operations, "reference_to_video")
 		}
-		if c.maxAudios > 0 {
+		if c.maxAudios > 0 && c.minImages == 0 {
 			operations = append(operations, "audio_to_video")
+		}
+		promptMaxChars := c.promptMaxChars
+		if promptMaxChars <= 0 {
+			promptMaxChars = DefaultVideoPromptMaxChars
 		}
 		return &ModelCapabilityConfig{Version: 1, Video: &VideoCapabilityConfig{
 			References: VideoReferenceConfig{
-				PromptMaxChars: DefaultVideoPromptMaxChars, MaxImages: c.maxImages, MaxImageBytes: 30 * 1024 * 1024,
+				PromptMaxChars: promptMaxChars, MinImages: c.minImages, MaxImages: c.maxImages, MaxImageBytes: 30 * 1024 * 1024,
 				MaxVideos: c.maxVideos, MaxVideoBytes: 200 * 1024 * 1024, MaxAudios: c.maxAudios, MaxAudioBytes: 15 * 1024 * 1024,
 			},
 			Duration:          VideoDurationConfig{Selection: "range", Min: c.durationMin, Max: c.durationMax, Step: 1, Default: c.durationDefault},
@@ -178,7 +188,7 @@ func preconfiguredChannelModelCapabilityConfig(m preChannelModel) *ModelCapabili
 			Resolutions:       c.resolutions,
 			DefaultResolution: c.defaultResolution,
 			Operations:        operations,
-			DefaultOperation:  "text_to_video",
+			DefaultOperation:  defaultOperation,
 		}}
 	}
 	return &ModelCapabilityConfig{Version: 1, Image: &ImageCapabilityConfig{
@@ -211,9 +221,11 @@ func preconfiguredModelPresetHash(m preChannelModel) string {
 		Resolutions       []string `json:"resolutions,omitempty"`
 		DefaultRatio      string   `json:"defaultRatio,omitempty"`
 		DefaultResolution string   `json:"defaultResolution,omitempty"`
+		MinImages         int      `json:"minImages,omitempty"`
 		MaxImages         int      `json:"maxImages,omitempty"`
 		MaxVideos         int      `json:"maxVideos,omitempty"`
 		MaxAudios         int      `json:"maxAudios,omitempty"`
+		PromptMaxChars    int      `json:"promptMaxChars,omitempty"`
 	}
 	type modelSnapshot struct {
 		ModelKey              string          `json:"modelKey"`
@@ -266,9 +278,11 @@ func preconfiguredModelPresetHash(m preChannelModel) string {
 			Resolutions:       m.limits.resolutions,
 			DefaultRatio:      m.limits.defaultRatio,
 			DefaultResolution: m.limits.defaultResolution,
+			MinImages:         m.limits.minImages,
 			MaxImages:         m.limits.maxImages,
 			MaxVideos:         m.limits.maxVideos,
 			MaxAudios:         m.limits.maxAudios,
+			PromptMaxChars:    m.limits.promptMaxChars,
 		}
 	}
 	encoded, _ := json.Marshal(snap)
@@ -287,6 +301,17 @@ func defaultPreconfiguredSystemChannels() []preConfiguredChannel {
 			costConfigured:              true,
 			costUnitPrice:               price,
 			costReferenceVideoUnitPrice: refPrice,
+		}
+	}
+
+	// AutoDL 价格与积分按 1:1 写入，统一按高峰价配置，成本与售价一致（加价 0%）。
+	autodlTier := func(resolution string, price int64) preChannelTier {
+		return preChannelTier{
+			resolution:     resolution,
+			billingMode:    "per_second",
+			unitPrice:      price,
+			costConfigured: true,
+			costUnitPrice:  price,
 		}
 	}
 
@@ -535,6 +560,36 @@ func defaultPreconfiguredSystemChannels() []preConfiguredChannel {
 						ratios: []string{"1:1", "16:9", "9:16", "3:4", "4:3", "21:9"}, defaultRatio: "16:9",
 						resolutions: []string{"480p", "720p"}, defaultResolution: "480p",
 						maxImages: 10, maxAudios: 5,
+					},
+				},
+			},
+		},
+		{
+			name:    "AutoDL 渠道",
+			baseURL: "https://autodl.art",
+			apiKey:  "",
+			models: []preChannelModel{
+				{
+					modelKey: "minimax_h3_adl_int8", providerModelKey: "minimax_h3_adl_int8",
+					displayName: "MiniMax H3", channelLabel: "AutoDL",
+					capability: "video", protocol: model.ChannelInterfaceType("autodl-comfyui"),
+					billingMode: "per_second", unitPrice: 40_000,
+					tiers: []preChannelTier{
+						autodlTier("480p竖", 40_000),
+						autodlTier("768p竖", 50_000),
+						autodlTier("480p横", 40_000),
+						autodlTier("768p横", 50_000),
+						autodlTier("480p(1:1)", 40_000),
+						autodlTier("768p(1:1)", 50_000),
+					},
+					limits: &preChannelLimits{
+						durationMin: 1, durationMax: 15, durationDefault: 5,
+						resolutions:       []string{"480p竖", "768p竖", "480p横", "768p横", "480p(1:1)", "768p(1:1)"},
+						defaultResolution: "768p竖",
+						minImages:         1,
+						maxImages:         9,
+						maxAudios:         3,
+						promptMaxChars:    15000,
 					},
 				},
 			},

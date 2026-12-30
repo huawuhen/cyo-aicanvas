@@ -457,6 +457,7 @@ export function backendProviderConfig(config: AiConfig, mode: BackendGenerationM
         vquality: mode === "video" && !profile.video?.resolutions.length ? undefined : config.vquality,
         videoGenerateAudio: mode === "video" && !profile.video?.generateAudio.supported ? undefined : config.videoGenerateAudio,
         videoWatermark: mode === "video" && !profile.video?.watermark.supported ? undefined : config.videoWatermark,
+        videoSeed: mode === "video" && config.videoSeed?.trim() ? config.videoSeed.trim() : undefined,
         videoArkPrivateAssetUpload: config.videoArkPrivateAssetUpload,
         audioMode: config.audioMode,
         ...(mode === "audio" ? audioVoiceRequest(config) : {}),

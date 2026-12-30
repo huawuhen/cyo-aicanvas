@@ -169,6 +169,7 @@ export type AiConfig = {
     videoDraftMode?: boolean;
     videoGenerateAudio: string;
     videoWatermark: string;
+    videoSeed?: string;
     videoArkPrivateAssetUpload: string;
     systemPrompt: string;
     models: string[];

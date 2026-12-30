@@ -29,7 +29,7 @@ export function CanvasVideoSettingsPopover({ config, operation, onConfigChange, 
     parts.push(videoSecondsLabel(selected?.seconds || config.videoSeconds));
     return (
         <CanvasSettingsPopover {...popover} label={t("canvasC.videoSettings.label")} summary={parts.join(" · ")}>
-            <VideoSettingsPanel config={config} operation={operation} onConfigChange={onConfigChange} theme={theme} className="space-y-3" />
+            <VideoSettingsPanel config={config} operation={operation} onConfigChange={onConfigChange} onSeedChange={(value) => onConfigChange("videoSeed", value)} theme={theme} className="space-y-3" />
         </CanvasSettingsPopover>
     );
 }

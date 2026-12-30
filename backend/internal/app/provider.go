@@ -97,6 +97,7 @@ type providerConfig struct {
 	VQuality              string                  `json:"vquality"`
 	VideoGenerateAudio    string                  `json:"videoGenerateAudio"`
 	VideoWatermark        string                  `json:"videoWatermark"`
+	VideoSeed             string                  `json:"videoSeed,omitempty"`
 	ArkPrivateAssetUpload string                  `json:"videoArkPrivateAssetUpload"`
 	AudioVoice            string                  `json:"audioVoice"`
 	VoiceProfileID        string                  `json:"voiceProfileId,omitempty"`

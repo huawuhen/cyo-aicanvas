@@ -400,6 +400,7 @@ export type CanvasNodeMetadata = {
     vquality?: string;
     generateAudio?: string;
     watermark?: string;
+    videoSeed?: string;
     audioVoice?: string;
     audioMode?: string;
     audioVoiceBindings?: Array<{ characterNodeId: string; audioNodeId: string }>;

@@ -227,3 +227,134 @@ func TestAutoDLPluginArtifact(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestAutoDLMinimaxH3AdlInt8PluginContract(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join("..", "..", "..", "plugin-packages", "autodl-comfyui.yingce-plugin"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	pkg, err := ParsePluginPackage(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	adapters, err := LoadInstalledProviders(pkg.ManifestRaw, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	adapter := adapters[0]
+
+	var foundWorkflow bool
+	for _, wf := range pkg.Manifest.Contributes.Workflows {
+		if wf.ID != "minimax_h3_adl_int8" {
+			continue
+		}
+		foundWorkflow = true
+		if wf.Defaults["resolution"] != "768p竖" || wf.Defaults["duration"] != float64(5) {
+			t.Fatalf("minimax_h3_adl_int8 defaults = %#v", wf.Defaults)
+		}
+	}
+	if !foundWorkflow {
+		t.Fatal("minimax_h3_adl_int8 workflow missing from manifest")
+	}
+	if got := adapter.Metadata().VideoReferences.Models["minimax_h3_adl_int8"]; got != 9 {
+		t.Fatalf("videoReferences.models[minimax_h3_adl_int8] = %d, want 9", got)
+	}
+
+	for _, res := range []string{"480p竖", "768p竖", "480p横", "768p横", "480p(1:1)", "768p(1:1)"} {
+		spec, err := adapter.BuildCreate(context.Background(), RequestContext{
+			BaseURL: "https://autodl.art",
+			Request: GenerationRequest{
+				Model:      "minimax_h3_adl_int8",
+				Prompt:     "a dancer in neon light",
+				Duration:   2,
+				Resolution: res,
+				Images: []MediaReference{
+					{ID: "img0", URL: "https://cdn.example/ref0.png", Role: "first_frame", Order: 0},
+					{ID: "img1", URL: "https://cdn.example/ref1.png", Role: "reference_image", Order: 1},
+				},
+				Audios: []MediaReference{
+					{URL: "https://cdn.example/a0.mp3", Order: 0},
+					{URL: "https://cdn.example/a1.wav", Order: 1},
+					{URL: "https://cdn.example/a2.flac", Order: 2},
+					{URL: "https://cdn.example/a3.mp3", Order: 3},
+				},
+			},
+		})
+		if err != nil {
+			t.Fatalf("resolution %q BuildCreate() error = %v", res, err)
+		}
+		if spec.Path != "/api/v1/comfyui/comfyui_workflow/minimax_h3_adl_int8" {
+			t.Fatalf("path = %q", spec.Path)
+		}
+		body := spec.Body.(map[string]any)
+		if body["resolution"] != res || body["duration"] != 2 || body["prompt"] != "a dancer in neon light" {
+			t.Fatalf("resolution %q body = %#v", res, body)
+		}
+		if body["ref_image_0"] != "https://cdn.example/ref0.png" || body["ref_image_1"] != "https://cdn.example/ref1.png" {
+			t.Fatalf("ref_image mapping mismatch: %#v", body)
+		}
+		if body["ref_audio_0"] != "https://cdn.example/a0.mp3" || body["ref_audio_1"] != "https://cdn.example/a1.wav" || body["ref_audio_2"] != "https://cdn.example/a2.flac" {
+			t.Fatalf("ref_audio mapping mismatch: %#v", body)
+		}
+		if _, exists := body["ref_audio_3"]; exists {
+			t.Fatalf("ref_audio_3 should be capped at 3 audios: %#v", body)
+		}
+		if _, exists := body["seed"]; exists {
+			t.Fatalf("seed should be omitted when unset: %#v", body)
+		}
+		if _, exists := body["first_frame"]; exists {
+			t.Fatalf("minimax_h3_adl_int8 must not send first_frame: %#v", body)
+		}
+	}
+
+	// Test seed handling: 0, 42, and empty string.
+	for _, tc := range []struct {
+		name     string
+		seedVal  any
+		wantSeed any
+		present  bool
+	}{
+		{"seed zero", 0, 0, true},
+		{"seed integer", 42, 42, true},
+		{"seed empty string", "", nil, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			spec, err := adapter.BuildCreate(context.Background(), RequestContext{
+				BaseURL: "https://autodl.art",
+				Request: GenerationRequest{
+					Model:           "minimax_h3_adl_int8",
+					Prompt:          "seed test",
+					Duration:        5,
+					Resolution:      "768p竖",
+					Images:          []MediaReference{{URL: "https://cdn.example/ref0.png"}},
+					ProviderOptions: map[string]map[string]any{"autodl-comfyui": {"seed": tc.seedVal}},
+				},
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			body := spec.Body.(map[string]any)
+			got, exists := body["seed"]
+			if exists != tc.present || (tc.present && got != tc.wantSeed) {
+				t.Fatalf("seed got=(%v, %v), want=(%v, %v)", got, exists, tc.wantSeed, tc.present)
+			}
+		})
+	}
+
+	// Test status polling & error parsing.
+	for raw, want := range map[string]Status{
+		`{"code":0,"data":{"task_id":"t1","status":"QUEUED"}}`:                                                                        StatusPending,
+		`{"code":0,"data":{"task_id":"t1","status":"RUNNING"}}`:                                                                       StatusProcessing,
+		`{"code":"Success","data":{"task_id":"t1","status":"SUCCESS","results":[{"url":"https://autodl.art/v.mp4","type":"video"}]}}`: StatusSucceeded,
+		`{"code":"Success","data":{"task_id":"t1","status":"FAILED","message":"upstream error"}}`:                                     StatusFailed,
+	} {
+		res, err := adapter.ParsePoll(context.Background(), PollContext{TaskID: "t1"}, []byte(raw))
+		if err != nil || res.Status != want {
+			t.Fatalf("ParsePoll(%s) = (%#v, %v), want %q", raw, res, err, want)
+		}
+	}
+	errResp, err := adapter.ParseCreate(context.Background(), []byte(`{"code":"InvalidParameter","data":null,"msg":"缺少 ref_image_0"}`))
+	if err != nil || errResp.Status != StatusFailed || errResp.Message != "缺少 ref_image_0" {
+		t.Fatalf("ParseCreate error response = %#v, err = %v", errResp, err)
+	}
+}

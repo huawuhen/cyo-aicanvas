@@ -464,4 +464,43 @@ describe("public channel model catalog", () => {
         expect(panelHtml).toMatch(/aria-pressed="true"[^>]*>768P竖<\/button>/);
         expect(body.resolution_name).toBe("768p竖");
     });
+
+    test("renders optional seed input for autodl-comfyui and forwards videoSeed in backendProviderConfig", async () => {
+        const capabilityConfig = defaultModelCapabilityConfig("autodl-comfyui", "minimax_h3_adl_int8");
+        capabilityConfig.video!.ratios = [];
+        capabilityConfig.video!.defaultRatio = "";
+        capabilityConfig.video!.resolutions = ["480p竖", "768p竖", "480p横", "768p横", "480p(1:1)", "768p(1:1)"];
+        capabilityConfig.video!.defaultResolution = "768p竖";
+        capabilityConfig.video!.duration = { selection: "range", min: 1, max: 15, step: 1, default: 5 };
+        const base = configForCatalog([omniCatalog]);
+        const channel = createModelChannel({
+            id: "autodl-channel",
+            name: "AutoDL 渠道",
+            baseUrl: "https://autodl.art",
+            apiKey: "",
+            interfaceType: "autodl-comfyui",
+            models: ["minimax_h3_adl_int8"],
+            modelCosts: [{ model: "minimax_h3_adl_int8", displayName: "MiniMax H3", capability: "video", protocol: "autodl-comfyui", billingMode: "per_second", unitPriceMicrocredits: 40000, capabilityConfig }],
+        });
+        const config = {
+            ...base,
+            channels: [channel],
+            model: "autodl-channel::minimax_h3_adl_int8",
+            videoModel: "autodl-channel::minimax_h3_adl_int8",
+            videoSeconds: "2",
+            size: "",
+            vquality: "480p(1:1)",
+            videoSeed: "42",
+        };
+        const html = renderToStaticMarkup(React.createElement(CanvasVideoSettingsPopover, { config, onConfigChange: () => undefined }));
+        const panelHtml = renderToStaticMarkup(React.createElement(VideoSettingsPanel, { config, onConfigChange: () => undefined, onSeedChange: () => undefined, theme: canvasThemes.dark }));
+        expect(html).toContain("480P(1:1) · 2s");
+        expect(panelHtml).toContain("随机种子");
+        expect(panelHtml).toContain('value="42"');
+
+        const { backendProviderConfig } = await import("../src/services/api/generation-task");
+        const payload = backendProviderConfig(config, "video") as Record<string, unknown>;
+        expect(payload.videoSeed).toBe("42");
+        expect(payload.vquality).toBe("480p(1:1)");
+    });
 });

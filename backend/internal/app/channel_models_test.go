@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"reflect"
+	"strings"
 	"testing"
 
 	"yingce/backend/internal/model"
@@ -842,5 +843,162 @@ func TestMiaowuSpacedModelIDCompatibility(t *testing.T) {
 	}
 	if receivedModel != spacedID {
 		t.Fatalf("upstream received model = %q, want %q", receivedModel, spacedID)
+	}
+}
+
+func TestEnsurePreconfiguredAutoDLChannelAndMinimaxH3Billing(t *testing.T) {
+	svc, db := newChannelModelTestService(t)
+	if err := db.AutoMigrate(&model.CreditAccount{}, &model.CreditLedgerEntry{}, &model.BillingOrder{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.EnsureDefaultUserGroup(); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.EnsureSystemChannelModels(); err != nil {
+		t.Fatalf("EnsureSystemChannelModels() error = %v", err)
+	}
+
+	channels, err := svc.repo.SystemChannels(true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var autodlCh model.ModelChannel
+	for _, ch := range channels {
+		if ch.BaseURL == "https://autodl.art" {
+			autodlCh = ch
+			break
+		}
+	}
+	if autodlCh.ID == "" {
+		t.Fatal("AutoDL preset channel not found")
+	}
+	if autodlCh.APIKey != "" {
+		t.Fatalf("AutoDL preset channel must never hardcode apiKey, got len=%d", len(autodlCh.APIKey))
+	}
+
+	cm, err := svc.repo.ChannelModelByKeyIncludingDisabled(autodlCh.ID, "minimax_h3_adl_int8")
+	if err != nil {
+		t.Fatalf("minimax_h3_adl_int8 missing: %v", err)
+	}
+	if cm.Protocol != "autodl-comfyui" || cm.ProviderModelKey != "minimax_h3_adl_int8" || cm.BillingMode != "per_second" {
+		t.Fatalf("unexpected model identity/billing: %+v", cm)
+	}
+	cfg, err := DecodeModelCapabilityConfig(cm.CapabilityConfigJSON)
+	if err != nil || cfg == nil || cfg.Video == nil {
+		t.Fatalf("decode capability failed: %v", err)
+	}
+	wantRes := []string{"480p竖", "768p竖", "480p横", "768p横", "480p(1:1)", "768p(1:1)"}
+	if !reflect.DeepEqual(cfg.Video.Resolutions, wantRes) || cfg.Video.DefaultResolution != "768p竖" {
+		t.Fatalf("resolutions = %v default=%q", cfg.Video.Resolutions, cfg.Video.DefaultResolution)
+	}
+	if cfg.Video.References.MinImages != 1 || cfg.Video.References.MaxImages != 9 || cfg.Video.References.MaxAudios != 3 || cfg.Video.References.PromptMaxChars != 15000 {
+		t.Fatalf("references = %+v", cfg.Video.References)
+	}
+	if cfg.Video.Duration.Min != 1 || cfg.Video.Duration.Max != 15 || cfg.Video.Duration.Default != 5 {
+		t.Fatalf("duration = %+v", cfg.Video.Duration)
+	}
+	if len(cm.PriceTiers) != 6 {
+		t.Fatalf("tiers count = %d, want 6", len(cm.PriceTiers))
+	}
+	for _, tier := range cm.PriceTiers {
+		wantPrice := int64(50_000)
+		if strings.HasPrefix(tier.Resolution, "480p") {
+			wantPrice = 40_000
+		}
+		if tier.BillingMode != "per_second" || tier.UnitPriceMicrocredits != wantPrice || !tier.CostPricing.Configured || tier.CostPricing.UnitPriceMicrocredits != wantPrice {
+			t.Fatalf("tier %q pricing mismatch: %+v", tier.Resolution, tier)
+		}
+	}
+
+	// Verify quotes for 480p* 2s = 80_000 (0.08 credits) and 768p* 5s = 250_000 (0.25 credits).
+	for _, res := range []string{"480p竖", "480p横", "480p(1:1)"} {
+		quote, err := svc.QuoteChannelModel(testGroupUserID(svc), ChannelModelQuoteRequest{
+			ChannelID: autodlCh.ID,
+			ModelKey:  "minimax_h3_adl_int8",
+			Intent:    ModelRequestIntent{Capability: "video", Inputs: map[string]int{"image": 1}, Options: map[string]any{"vquality": res, "videoSeconds": 2}},
+		})
+		if err != nil {
+			t.Fatalf("QuoteChannelModel(%s, 2s) error = %v", res, err)
+		}
+		if quote.AmountMicrocredits != 80_000 {
+			t.Fatalf("QuoteChannelModel(%s, 2s) = %d, want 80_000", res, quote.AmountMicrocredits)
+		}
+	}
+	for _, res := range []string{"768p竖", "768p横", "768p(1:1)"} {
+		quote, err := svc.QuoteChannelModel(testGroupUserID(svc), ChannelModelQuoteRequest{
+			ChannelID: autodlCh.ID,
+			ModelKey:  "minimax_h3_adl_int8",
+			Intent:    ModelRequestIntent{Capability: "video", Inputs: map[string]int{"image": 1}, Options: map[string]any{"vquality": res, "videoSeconds": 5}},
+		})
+		if err != nil {
+			t.Fatalf("QuoteChannelModel(%s, 5s) error = %v", res, err)
+		}
+		if quote.AmountMicrocredits != 250_000 {
+			t.Fatalf("QuoteChannelModel(%s, 5s) = %d, want 250_000", res, quote.AmountMicrocredits)
+		}
+	}
+
+	// Validation: 0 images rejected, 1 image accepted, seed validation & injection into ProviderOptions.
+	if err := validateVideoTask(cfg.Video, canvasGenerationInput{
+		Mode:   "video",
+		Prompt: "no image",
+		Config: providerConfig{InterfaceType: "autodl-comfyui", Model: "minimax_h3_adl_int8", VQuality: "480p竖", VideoSeconds: "2"},
+	}); err == nil || !strings.Contains(err.Error(), "至少需要 1 张参考图") {
+		t.Fatalf("expected minImages=1 error, got %v", err)
+	}
+	if err := validateVideoTask(cfg.Video, canvasGenerationInput{
+		Mode:            "video",
+		Prompt:          "invalid seed",
+		ReferenceImages: []providerMedia{{URL: "https://cdn.example/ref.png"}},
+		Config:          providerConfig{InterfaceType: "autodl-comfyui", Model: "minimax_h3_adl_int8", VQuality: "480p竖", VideoSeconds: "2", VideoSeed: "abc"},
+	}); err == nil || !strings.Contains(err.Error(), "随机种子") {
+		t.Fatalf("expected invalid seed error, got %v", err)
+	}
+	validInput := canvasGenerationInput{
+		Mode:            "video",
+		Prompt:          "valid request",
+		ReferenceImages: []providerMedia{{URL: "https://cdn.example/ref.png"}},
+		ReferenceAudios: []providerMedia{{URL: "https://cdn.example/a.mp3"}},
+		Config:          providerConfig{InterfaceType: "autodl-comfyui", Model: "minimax_h3_adl_int8", VQuality: "768p(1:1)", VideoSeconds: "5", VideoSeed: "12345"},
+	}
+	if err := validateVideoTask(cfg.Video, validInput); err != nil {
+		t.Fatalf("valid request rejected: %v", err)
+	}
+	req := protocolRequestFromInput(validInput)
+	if got := req.ProviderOptions["autodl-comfyui"]["seed"]; got != int64(12345) {
+		t.Fatalf("providerOptions seed = %#v, want int64(12345)", got)
+	}
+
+	// Admin repricing survives restart when preset hash hasn't changed.
+	admin := &model.User{ID: "admin", Role: model.UserRoleAdmin}
+	newPrice := int64(45_000)
+	tierReqs := make([]ChannelModelTierRepriceRequest, len(cm.PriceTiers))
+	for i, tier := range cm.PriceTiers {
+		price := tier.UnitPriceMicrocredits
+		if i == 0 {
+			price = newPrice
+		}
+		tierReqs[i] = ChannelModelTierRepriceRequest{
+			ID:           tier.ID,
+			PriceVersion: tier.PriceVersion,
+			Prices:       map[string]*int64{"unitPriceMicrocredits": &price},
+		}
+	}
+	if _, err := svc.RepriceAdminChannelModels(admin, autodlCh.ID, []ChannelModelRepriceRequest{{
+		ModelID:      cm.ID,
+		PriceVersion: cm.PriceVersion,
+		PriceTiers:   tierReqs,
+	}}); err != nil {
+		t.Fatalf("RepriceAdminChannelModels() error = %v", err)
+	}
+	if err := svc.EnsureSystemChannelModels(); err != nil {
+		t.Fatalf("restart EnsureSystemChannelModels() error = %v", err)
+	}
+	after, err := svc.repo.ChannelModelByKeyIncludingDisabled(autodlCh.ID, "minimax_h3_adl_int8")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if after.PriceTiers[0].UnitPriceMicrocredits != newPrice {
+		t.Fatalf("admin price overwritten on restart: got %d, want %d", after.PriceTiers[0].UnitPriceMicrocredits, newPrice)
 	}
 }

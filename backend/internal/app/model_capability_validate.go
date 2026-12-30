@@ -539,6 +539,12 @@ func validateRegularVideoTask(profile *VideoCapabilityConfig, input canvasGenera
 	if !containsCapabilityString(profile.Operations, operation) {
 		return newModelCapabilityArgumentError("logicalModelId", "unsupported_value", BadAuthRequest("当前视频模型不支持该生成模式"))
 	}
+	if seedText := strings.TrimSpace(input.Config.VideoSeed); seedText != "" {
+		seed, err := strconv.ParseInt(seedText, 10, 64)
+		if err != nil || seed < 0 {
+			return newModelCapabilityArgumentError("videoSeed", "unsupported_value", BadAuthRequest("随机种子必须是非负整数"))
+		}
+	}
 	return nil
 }
 

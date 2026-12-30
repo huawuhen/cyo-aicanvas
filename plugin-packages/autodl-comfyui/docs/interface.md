@@ -26,6 +26,7 @@
 | `images[role=last_frame]` | media | `last_frame` | 尾帧工作流优先按 role 选择；旧无 role 请求才按 order 回退。 |
 | 普通参考图 | media[] | `ref_image_0` … `ref_image_8` | 过滤 `reference_image/subject_reference/style_reference/edit_source` 后按 order 编号。 |
 | `audios` / 参考音频 | media[] | `ref_audio_0` … `ref_audio_2` | 按 order 编号；仅音频相关 H3 工作流发送。 |
+| `providerOptions.autodl-comfyui.seed` | integer | `seed` | 可选随机种子整数；为空时不发送。 |
 
 ## 工作流分支
 
@@ -44,6 +45,7 @@
 | `minimax_h3_z0901` | 无 | 无 | 文生视频（高质量直出）。 |
 | `minimax_h3_z0902` | `ref_image_0…5` | 无 | 六图生视频（多图一致性创作）。 |
 | `minimax_h3_z0903` | `ref_image_0…5` | `ref_audio_0…2` | 六图三音频生视频（高质量音画融合）。 |
+| `minimax_h3_adl_int8` | `ref_image_0…8` | `ref_audio_0…2` | MiniMax H3：至少 1 张、最多 9 张参考图，最多 3 段音频，时长 1~15 秒，支持 `480p竖/768p竖/480p横/768p横/480p(1:1)/768p(1:1)`（默认 `768p竖`），可选 `seed`。 |
 | `minimax_h3_image_audio_to_video` | `ref_image_0` | `ref_audio_0` | 使用 `audio_duration`，不发送 `prompt/duration`。 |
 | `minimax_h3_image_audio_to_video_v2` / `_15s` | `ref_image_0…8` | `ref_audio_0…2` | 多图多音频。 |
 | 其他工作流 ID（清单 `*`） | `ref_image_0…8` | `ref_audio_0…2` | 通用透传：全部图片按 order 编号，不区分 role；参考数量由模型能力配置限制。分辨率默认预设 `480p竖/768p竖/960p竖/480p横/768p横/960p横`，默认 `768p竖`。 |
@@ -66,7 +68,7 @@
   "apiVersion": "yingce.plugin/v2",
   "id": "autodl-comfyui",
   "name": "AutoDL ComfyUI 视频与音频",
-  "version": "2.5.1",
+  "version": "2.5.2",
   "author": "影策社区",
   "description": "通过 AutoDL.Art ComfyUI 工作流 API 接入异步视频生成。",
   "permissions": [
@@ -97,7 +99,8 @@
             "minimax_h3_zm_u24": 9,
             "minimax_h3_zm_u08": 9,
             "minimax_h3_z0902": 6,
-            "minimax_h3_z0903": 6
+            "minimax_h3_z0903": 6,
+            "minimax_h3_adl_int8": 9
           }
         },
         "label": "AutoDL ComfyUI 视频",
@@ -148,6 +151,12 @@
             "type": "media[]",
             "mapping": "ref_audio_N",
             "description": "按 order 生成 ref_audio_N，最多取工作流支持的前三项。"
+          },
+          {
+            "name": "seed",
+            "type": "integer",
+            "mapping": "seed",
+            "description": "随机种子（可选整数，通过 providerOptions.autodl-comfyui.seed 传入，留空由上游随机生成）。"
           }
         ],
         "create": {
@@ -208,6 +217,25 @@
                       "$ref": "request.resolution"
                     }
                   }
+                },
+                "seed": {
+                  "$if": {
+                    "condition": {
+                      "$ne": [
+                        {
+                          "$omitEmpty": {
+                            "$ref": "request.providerOptions.autodl-comfyui.seed"
+                          }
+                        },
+                        null
+                      ]
+                    },
+                    "then": {
+                      "$toInt": {
+                        "$ref": "request.providerOptions.autodl-comfyui.seed"
+                      }
+                    }
+                  }
                 }
               },
               {
@@ -227,7 +255,8 @@
                         "minimax_h3_zm_u08",
                         "minimax_h3_zm_u30",
                         "minimax_h3_z0902",
-                        "minimax_h3_z0903"
+                        "minimax_h3_z0903",
+                        "minimax_h3_adl_int8"
                       ]
                     ]
                   },
@@ -244,11 +273,14 @@
                           "where": {
                             "$or": [
                               {
-                                "$eq": [
+                                "$in": [
                                   {
                                     "$ref": "request.model"
                                   },
-                                  "minimax_h3_zm_u30"
+                                  [
+                                    "minimax_h3_zm_u30",
+                                    "minimax_h3_adl_int8"
+                                  ]
                                 ]
                               },
                               {
@@ -446,7 +478,8 @@
                         "minimax_h3_image_audio_to_video_v2",
                         "minimax_h3_image_audio_to_video_v2_15s",
                         "minimax_h3_zm_u30",
-                        "minimax_h3_z0903"
+                        "minimax_h3_z0903",
+                        "minimax_h3_adl_int8"
                       ]
                     ]
                   },
@@ -491,7 +524,8 @@
                         "minimax_h3_zm_u30",
                         "minimax_h3_z0901",
                         "minimax_h3_z0902",
-                        "minimax_h3_z0903"
+                        "minimax_h3_z0903",
+                        "minimax_h3_adl_int8"
                       ]
                     ]
                   },
@@ -1135,6 +1169,50 @@
               "960p横",
               "960p竖"
             ]
+          }
+        ],
+        "defaults": {
+          "duration": 5,
+          "resolution": "768p竖"
+        }
+      },
+      {
+        "id": "minimax_h3_adl_int8",
+        "label": "MiniMax H3（1~9 图 / 0~3 音频）",
+        "providerId": "autodl-comfyui",
+        "capability": "video",
+        "parameters": [
+          {
+            "name": "prompt",
+            "type": "string",
+            "required": true,
+            "mapping": "prompt",
+            "description": "视频生成提示词，1~15000 字"
+          },
+          {
+            "name": "duration",
+            "type": "integer",
+            "mapping": "duration",
+            "description": "视频时长 1~15 秒"
+          },
+          {
+            "name": "resolution",
+            "type": "string",
+            "mapping": "resolution",
+            "values": [
+              "480p竖",
+              "768p竖",
+              "480p横",
+              "768p横",
+              "480p(1:1)",
+              "768p(1:1)"
+            ]
+          },
+          {
+            "name": "seed",
+            "type": "integer",
+            "mapping": "seed",
+            "description": "随机种子（可选整数，留空由上游随机生成）"
           }
         ],
         "defaults": {

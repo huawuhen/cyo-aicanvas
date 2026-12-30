@@ -153,6 +153,22 @@ func protocolRequestFromInput(input canvasGenerationInput) protocol.GenerationRe
 			delete(request.ProviderOptions, input.Config.InterfaceType)
 		}
 	}
+	if input.Mode == "video" {
+		if seedText := strings.TrimSpace(input.Config.VideoSeed); seedText != "" {
+			if seed, err := strconv.ParseInt(seedText, 10, 64); err == nil && seed >= 0 {
+				if iface := strings.TrimSpace(input.Config.InterfaceType); iface != "" {
+					options := make(map[string]any, len(request.ProviderOptions[iface])+1)
+					for name, value := range request.ProviderOptions[iface] {
+						options[name] = value
+					}
+					if _, exists := options["seed"]; !exists {
+						options["seed"] = seed
+					}
+					request.ProviderOptions[iface] = options
+				}
+			}
+		}
+	}
 	return request
 }
 
