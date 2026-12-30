@@ -61,7 +61,7 @@ test("入口配置只接受四张合规卡，坏配置整组拒绝", () => {
     expect(resolveCanvasEntryCards({ ...base, items: [{ id: "a", title: "甲", icon: "script", action: "audio" }] }, { audio: true })).toHaveLength(1);
 });
 
-test("创建菜单四卡引领、全部影策命令保留并由更多与搜索到达", () => {
+test("创建菜单四卡引领、全部爱创优命令保留并由更多与搜索到达", () => {
     const full = resolveCanvasCreateGroups(commands, undefined, "");
     expect(full.primary.map((item) => item.id)).toEqual(["text", "image", "video", "audio"]);
     expect([...full.primary, ...full.moreNodes]).toHaveLength(commands.filter((item) => item.section === "node").length);
