@@ -1,4 +1,4 @@
-import { modelCompatibilityError, modelRequestOptions, resolveVideoOperation, type ModelRequirements } from "@/lib/model-selection";
+import { missingReferenceInputError, modelCompatibilityError, modelRequestOptions, resolveVideoOperation, type ModelRequirements } from "@/lib/model-selection";
 import { mediaSettingIssues, resolvedMediaConfig } from "@/lib/media-settings";
 import { videoResolutionComparisonKey } from "@/lib/video-generation-options";
 import { imagePriceSelector, normalizeImagePriceSelector } from "@/lib/image-pricing";
@@ -147,15 +147,25 @@ export function systemModelQuoteRequest(config: AiConfig, value: string, capabil
     if (!capability || !value) return undefined;
     config = requestPricingConfig(config, value, capability, requirements);
     if (mediaSettingIssues(config, capability, value).length) return undefined;
-    if (requirements?.input && modelCompatibilityError(config, value, requirements)) return undefined;
     const channel = resolveModelChannel(config, value);
     if (channel.scope !== "system") return undefined;
     const cost = channel.modelCosts?.find((item) => item.model === modelOptionName(value));
     if (!cost) return undefined;
     const input = requirements?.input;
+    const operation = capability === "image" ? imagePriceOperation(requirements) : capability === "video" && input ? resolveVideoOperation(input, requirements?.videoOperation) : requirements?.videoOperation;
+    if (input) {
+        if (missingReferenceInputError(config, value, capability, input)) return undefined;
+        const configuredVideoOps = cost.capabilityConfig?.video?.operations;
+        if (capability === "video" && configuredVideoOps?.length && operation && operation !== "concat" && !configuredVideoOps.includes(operation)) {
+            return undefined;
+        }
+        if ((cost.logicalCapabilitySpec || cost.logicalCapabilityProfiles?.length) && modelCompatibilityError(config, value, requirements)) {
+            return undefined;
+        }
+    }
     const intent: ModelRequestIntent = {
         capability,
-        operation: capability === "image" ? imagePriceOperation(requirements) : capability === "video" && input ? resolveVideoOperation(input, requirements?.videoOperation) : requirements?.videoOperation,
+        operation,
         inputs: {
             image: (input?.imageCount || 0) + (input?.characterCount || 0),
             video: input?.videoCount || 0,
