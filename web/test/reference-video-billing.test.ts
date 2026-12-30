@@ -74,16 +74,16 @@ describe("reference video quote durations", () => {
 
     test("estimates fixed_request + reference video cost locally", () => {
         const channel = createModelChannel({
-            id: "miaowu",
-            name: "喵呜",
+            id: "fixed-ref-channel",
+            name: "测试渠道",
             scope: "system",
-            baseUrl: "/api/miaowu",
+            baseUrl: "/api/fixed-ref",
             apiKey: "system",
             apiFormat: "openai",
-            models: ["seedance-2.0-fast-deal"],
+            models: ["fixed-ref-video-model"],
             modelCosts: [
                 {
-                    model: "seedance-2.0-fast-deal",
+                    model: "fixed-ref-video-model",
                     capability: "video",
                     pricePolicy: "channel",
                     billingMode: "fixed_request",
@@ -105,13 +105,13 @@ describe("reference video quote durations", () => {
                 },
             ],
         });
-        const cfg = normalizeConfigSnapshot({ config: { ...defaultConfig, channels: [channel], model: "miaowu::seedance-2.0-fast-deal", videoModel: "miaowu::seedance-2.0-fast-deal", vquality: "720p", videoSeconds: "5" } }).config;
+        const cfg = normalizeConfigSnapshot({ config: { ...defaultConfig, channels: [channel], model: "fixed-ref-channel::fixed-ref-video-model", videoModel: "fixed-ref-channel::fixed-ref-video-model", vquality: "720p", videoSeconds: "5" } }).config;
         const costs = cfg.channels[0].modelCosts;
         expect(
             requestCreditCost({
                 channelMode: "remote",
                 modelCosts: costs,
-                model: "seedance-2.0-fast-deal",
+                model: "fixed-ref-video-model",
                 capability: "video",
                 config: cfg,
                 requirements: { capability: "video", input: { textCount: 1, imageCount: 0, videoCount: 0, audioCount: 0, characterCount: 0 } },
@@ -121,7 +121,7 @@ describe("reference video quote durations", () => {
             requestCreditCost({
                 channelMode: "remote",
                 modelCosts: costs,
-                model: "seedance-2.0-fast-deal",
+                model: "fixed-ref-video-model",
                 capability: "video",
                 config: cfg,
                 requirements: { capability: "video", input: { textCount: 1, imageCount: 0, videoCount: 1, audioCount: 0, characterCount: 0, videoDurationsMs: [5_000] } },
@@ -131,7 +131,7 @@ describe("reference video quote durations", () => {
             requestCreditCost({
                 channelMode: "remote",
                 modelCosts: costs,
-                model: "seedance-2.0-fast-deal",
+                model: "fixed-ref-video-model",
                 capability: "video",
                 config: cfg,
                 requirements: { capability: "video", input: { textCount: 1, imageCount: 0, videoCount: 1, audioCount: 0, characterCount: 0 } },

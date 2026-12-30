@@ -373,6 +373,7 @@ func defaultPreconfiguredSystemChannels() []preConfiguredChannel {
 				"doubao-seedance-2.0-fast",
 				"seedance-2.0-fast",
 				"seedance-2.0-fast-slow",
+				"seedance-2.0-fast-deal",
 				"seedance-2.5-pro",
 				"seedance-2.5-deal",
 				"seedance-2.6-deal-T",
@@ -401,20 +402,6 @@ func defaultPreconfiguredSystemChannels() []preConfiguredChannel {
 						ratios: []string{"1:1", "16:9", "4:3", "9:16", "3:4", "21:9"}, defaultRatio: "16:9",
 						resolutions: []string{"1080p"}, defaultResolution: "1080p",
 						maxImages: 10,
-					},
-				},
-				{
-					// 喵呜价格页标为按次 ¥2.3（720p），另附 video_input ¥0.2/秒；开启参考视频计费后按 2.3 积分/次 + 0.2 积分/秒计费。
-					modelKey: "seedance-2.0-fast-deal", providerModelKey: "seedance-2.0-fast-deal",
-					displayName: "Seedance 2.0 Fast Deal", channelLabel: "喵呜",
-					capability: "video", protocol: model.ChannelInterfaceType("miaowu-videos"),
-					billingMode: "fixed_request", unitPrice: 2_300_000, referenceVideoBilling: true,
-					tiers: []preChannelTier{miaowuTier("*", "fixed_request", 2_300_000, 200_000)},
-					limits: &preChannelLimits{
-						durationMin: 4, durationMax: 15, durationDefault: 5,
-						ratios: []string{"16:9", "9:16", "4:3", "3:4", "1:1", "21:9"}, defaultRatio: "16:9",
-						resolutions: []string{"720p"}, defaultResolution: "720p",
-						maxImages: 9, maxVideos: 3, maxAudios: 3,
 					},
 				},
 				{

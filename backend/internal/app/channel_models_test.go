@@ -260,7 +260,7 @@ func TestEnsurePreconfiguredSystemChannelsSyncsMiaowuModelsAndRetiresLegacy(t *t
 		Name:       "喵呜渠道",
 		BaseURL:    "https://api.miaowuai.store",
 		APIFormat:  "openai",
-		ModelsJSON: `["gpt-image-2.5-sunburst","midjourney-mj-v8.2","nano-banana-3","doubao-seedance-2.0-fast","seedance-2.0-fast","seedance-2.0-fast-slow","seedance-2.5-pro","seedance-2.5-deal","seedance-2.6-deal-T","seedance-2.5-flash","seedance-2.6-deal"]`,
+		ModelsJSON: `["gpt-image-2.5-sunburst","midjourney-mj-v8.2","nano-banana-3","doubao-seedance-2.0-fast","seedance-2.0-fast","seedance-2.0-fast-slow","seedance-2.0-fast-deal","seedance-2.5-pro","seedance-2.5-deal","seedance-2.6-deal-T","seedance-2.5-flash","seedance-2.6-deal"]`,
 	}
 	if err := db.Create(&legacyChannel).Error; err != nil {
 		t.Fatal(err)
@@ -277,6 +277,7 @@ func TestEnsurePreconfiguredSystemChannelsSyncsMiaowuModelsAndRetiresLegacy(t *t
 		{ID: "MODEL_LEGACY_9", ChannelID: legacyChannel.ID, ModelKey: "seedance-2.5-pro", ProviderModelKey: "seedance-2.5-pro", DisplayName: "Seedance 2.5 Pro", Capability: "video", Protocol: "miaowu-videos", BillingMode: "fixed_request", Enabled: true, PriceConfigured: true, PriceVersion: 1, CapabilityConfigJSON: `{"version":1,"video":{"resolutions":["720p"]}}`},
 		{ID: "MODEL_LEGACY_10", ChannelID: legacyChannel.ID, ModelKey: "seedance-2.5-deal", ProviderModelKey: "seedance-2.5-deal", DisplayName: "Seedance 2.5 Deal", Capability: "video", Protocol: "miaowu-videos", BillingMode: "per_second", Enabled: true, PriceConfigured: true, PriceVersion: 1, CapabilityConfigJSON: `{"version":1,"video":{"resolutions":["720p"]}}`},
 		{ID: "MODEL_LEGACY_11", ChannelID: legacyChannel.ID, ModelKey: "seedance-2.6-deal-T", ProviderModelKey: "seedance-2.6-deal-T", DisplayName: "Seedance 2.6 Deal T", Capability: "video", Protocol: "miaowu-videos", BillingMode: "fixed_request", Enabled: true, PriceConfigured: true, PriceVersion: 1, CapabilityConfigJSON: `{"version":1,"video":{"resolutions":["720p"]}}`},
+		{ID: "MODEL_LEGACY_12", ChannelID: legacyChannel.ID, ModelKey: "seedance-2.0-fast-deal", ProviderModelKey: "seedance-2.0-fast-deal", DisplayName: "Seedance 2.0 Fast Deal", Capability: "video", Protocol: "miaowu-videos", BillingMode: "fixed_request", Enabled: true, PriceConfigured: true, PriceVersion: 1, CapabilityConfigJSON: `{"version":1,"video":{"resolutions":["720p"]}}`},
 	}
 	for i := range legacyModels {
 		if err := db.Create(&legacyModels[i]).Error; err != nil {
@@ -315,6 +316,7 @@ func TestEnsurePreconfiguredSystemChannelsSyncsMiaowuModelsAndRetiresLegacy(t *t
 		"doubao-seedance-2.0-fast",
 		"seedance-2.0-fast",
 		"seedance-2.0-fast-slow",
+		"seedance-2.0-fast-deal",
 		"seedance-2.5-pro",
 		"seedance-2.5-deal",
 		"seedance-2.6-deal-T",
@@ -323,8 +325,8 @@ func TestEnsurePreconfiguredSystemChannelsSyncsMiaowuModelsAndRetiresLegacy(t *t
 			t.Fatalf("retired model %q should have been deleted", retired)
 		}
 	}
-	if len(byKey) != 11 {
-		t.Fatalf("miaowu channel model count = %d, want 11 (2 image + 9 video)", len(byKey))
+	if len(byKey) != 10 {
+		t.Fatalf("miaowu channel model count = %d, want 10 (2 image + 8 video)", len(byKey))
 	}
 
 	gptImage2, ok := byKey["GPT-image-2"]
@@ -382,14 +384,6 @@ func TestEnsurePreconfiguredSystemChannelsSyncsMiaowuModelsAndRetiresLegacy(t *t
 	}
 	if tier := channelModelPriceTierForIntent(flash, ModelRequestIntent{Capability: "video", Options: map[string]any{"vquality": "720p"}}); tier == nil || tier.UnitPriceMicrocredits != 3_000_000 || !tier.CostPricing.Configured || tier.CostPricing.UnitPriceMicrocredits != 3_000_000 {
 		t.Fatalf("seedance-2.5-flash 720p tier = %+v, want sale/cost 3_000_000", tier)
-	}
-
-	deal20 := byKey["seedance-2.0-fast-deal"]
-	if !deal20.ReferenceVideoBilling || deal20.BillingMode != "fixed_request" || len(deal20.PriceTiers) != 1 {
-		t.Fatalf("seedance-2.0-fast-deal = ref:%v mode:%s tiers:%d", deal20.ReferenceVideoBilling, deal20.BillingMode, len(deal20.PriceTiers))
-	}
-	if deal20Tier := deal20.PriceTiers[0]; deal20Tier.UnitPriceMicrocredits != 2_300_000 || deal20Tier.ReferenceVideoUnitPriceMicrocredits != 200_000 || !deal20Tier.CostPricing.Configured || deal20Tier.CostPricing.UnitPriceMicrocredits != 2_300_000 || deal20Tier.CostPricing.ReferenceVideoUnitPriceMicrocredits != 200_000 {
-		t.Fatalf("seedance-2.0-fast-deal tier = %+v, want base 2_300_000 + ref 200_000", deal20Tier)
 	}
 
 	deal26 := byKey["seedance-2.6-deal"]
@@ -568,7 +562,7 @@ func TestEnsurePreconfiguredSystemChannelsDisablesInUseRetiredModel(t *testing.T
 	}
 }
 
-func TestMiaowuPresetRetires7ModelsAndPreservesKeptHashes(t *testing.T) {
+func TestMiaowuPresetRetiresModelsAndPreservesKeptHashes(t *testing.T) {
 	var miaowu preConfiguredChannel
 	for _, ch := range defaultPreconfiguredSystemChannels() {
 		if ch.baseURL == "https://api.miaowuai.store" {
@@ -594,6 +588,7 @@ func TestMiaowuPresetRetires7ModelsAndPreservesKeptHashes(t *testing.T) {
 		"doubao-seedance-2.0-fast",
 		"seedance-2.0-fast",
 		"seedance-2.0-fast-slow",
+		"seedance-2.0-fast-deal",
 		"seedance-2.5-pro",
 		"seedance-2.5-deal",
 		"seedance-2.6-deal-T",
@@ -606,8 +601,8 @@ func TestMiaowuPresetRetires7ModelsAndPreservesKeptHashes(t *testing.T) {
 			t.Fatalf("retired model %q must not be in miaowu active models", key)
 		}
 	}
-	if _, keepDeal := activeSet["seedance-2.0-fast-deal"]; !keepDeal {
-		t.Fatal("seedance-2.0-fast-deal must remain in miaowu active models")
+	if len(miaowu.models) != 10 {
+		t.Fatalf("miaowu active models = %d, want 10", len(miaowu.models))
 	}
 
 	// Simulate an existing instance where all kept models already synced with their preset hashes
