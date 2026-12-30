@@ -1,0 +1,340 @@
+{
+  "apiVersion": "yingce.plugin/v2",
+  "id": "miaowu-videos",
+  "name": "Miaowu Videos",
+  "version": "1.0.0",
+  "author": "Miaowu / 爱创优",
+  "description": "喵呜 API 视频生成兼容协议插件（POST /v1/videos）。",
+  "permissions": [
+    "generation.run",
+    "media.read"
+  ],
+  "configuration": {
+    "fields": [
+      {
+        "name": "apiKey",
+        "type": "secret",
+        "label": "API Key",
+        "required": true
+      }
+    ]
+  },
+  "contributes": {
+    "providers": [
+      {
+        "id": "miaowu-videos",
+        "label": "Miaowu Videos (/v1/videos)",
+        "capabilities": [
+          "video"
+        ],
+        "scopes": [
+          "admin.system-channel",
+          "user.custom-channel",
+          "canvas",
+          "creation",
+          "agent"
+        ],
+        "baseUrl": "https://api.miaowuai.store",
+        "requiresPublicMediaUrls": true,
+        "detachedPolling": true,
+        "idempotentCreate": true,
+        "auth": {
+          "type": "bearer",
+          "field": "apiKey"
+        },
+        "videoReferences": {
+          "layout": "image-urls",
+          "token": "参考图{n}"
+        },
+        "parameters": [
+          {
+            "name": "model",
+            "type": "string",
+            "required": true,
+            "mapping": "model",
+            "description": "视频模型 ID。"
+          },
+          {
+            "name": "prompt",
+            "type": "string",
+            "required": true,
+            "mapping": "prompt",
+            "description": "视频生成提示词。"
+          },
+          {
+            "name": "duration",
+            "type": "integer",
+            "required": false,
+            "mapping": "seconds",
+            "description": "请求时长（秒），正整数。"
+          },
+          {
+            "name": "aspectRatio",
+            "type": "string",
+            "required": false,
+            "mapping": "ratio",
+            "description": "画面比例，auto 或空值省略。"
+          },
+          {
+            "name": "resolution",
+            "type": "string",
+            "required": false,
+            "mapping": "resolution",
+            "description": "输出分辨率档位，如 480p、720p、1080p、4K。"
+          },
+          {
+            "name": "images",
+            "type": "media[]",
+            "required": false,
+            "mapping": "image_urls",
+            "description": "按 order 排序的公网图片 URL 数组。"
+          },
+          {
+            "name": "videos",
+            "type": "media[]",
+            "required": false,
+            "mapping": "video_urls",
+            "description": "按 order 排序的公网参考视频 URL 数组。"
+          },
+          {
+            "name": "audios",
+            "type": "media[]",
+            "required": false,
+            "mapping": "audio_urls",
+            "description": "按 order 排序的公网参考音频 URL 数组。"
+          },
+          {
+            "name": "providerOptions",
+            "type": "object",
+            "required": false,
+            "mapping": "auto_upscale",
+            "description": "支持 providerOptions.miaowu-videos.auto_upscale 自动超分配置。"
+          }
+        ],
+        "create": {
+          "method": "POST",
+          "path": "/v1/videos",
+          "contentType": "application/json",
+          "headers": {
+            "Idempotency-Key": {
+              "$ref": "request.extra.idempotencyKey"
+            }
+          },
+          "body": {
+            "model": {
+              "$ref": "request.model"
+            },
+            "prompt": {
+              "$ref": "request.prompt"
+            },
+            "seconds": {
+              "$omitEmpty": {
+                "$if": {
+                  "condition": {
+                    "$gt": [
+                      {
+                        "$ref": "request.duration"
+                      },
+                      0
+                    ]
+                  },
+                  "then": {
+                    "$ref": "request.duration"
+                  },
+                  "else": null
+                }
+              }
+            },
+            "ratio": {
+              "$omitEmpty": {
+                "$if": {
+                  "condition": {
+                    "$in": [
+                      {
+                        "$lower": {
+                          "$trim": {
+                            "$ref": "request.aspectRatio"
+                          }
+                        }
+                      },
+                      [
+                        "",
+                        "auto"
+                      ]
+                    ]
+                  },
+                  "then": null,
+                  "else": {
+                    "$trim": {
+                      "$ref": "request.aspectRatio"
+                    }
+                  }
+                }
+              }
+            },
+            "resolution": {
+              "$omitEmpty": {
+                "$if": {
+                  "condition": {
+                    "$in": [
+                      {
+                        "$lower": {
+                          "$trim": {
+                            "$ref": "request.resolution"
+                          }
+                        }
+                      },
+                      [
+                        "",
+                        "auto"
+                      ]
+                    ]
+                  },
+                  "then": null,
+                  "else": {
+                    "$trim": {
+                      "$ref": "request.resolution"
+                    }
+                  }
+                }
+              }
+            },
+            "image_urls": {
+              "$omitEmpty": {
+                "$map": {
+                  "from": {
+                    "$sortByOrder": {
+                      "$ref": "request.images"
+                    }
+                  },
+                  "as": "media",
+                  "in": {
+                    "$ref": "media.value"
+                  }
+                }
+              }
+            },
+            "video_urls": {
+              "$omitEmpty": {
+                "$map": {
+                  "from": {
+                    "$sortByOrder": {
+                      "$ref": "request.videos"
+                    }
+                  },
+                  "as": "media",
+                  "in": {
+                    "$ref": "media.value"
+                  }
+                }
+              }
+            },
+            "audio_urls": {
+              "$omitEmpty": {
+                "$map": {
+                  "from": {
+                    "$sortByOrder": {
+                      "$ref": "request.audios"
+                    }
+                  },
+                  "as": "media",
+                  "in": {
+                    "$ref": "media.value"
+                  }
+                }
+              }
+            },
+            "auto_upscale": {
+              "$omitEmpty": {
+                "$ref": "request.providerOptions.miaowu-videos.auto_upscale"
+              }
+            }
+          }
+        },
+        "poll": {
+          "method": "GET",
+          "path": "/v1/videos/{{taskId}}"
+        },
+        "response": {
+          "taskId": {
+            "$coalesce": [
+              {
+                "$ref": "response.id"
+              },
+              {
+                "$ref": "response.task_id"
+              },
+              {
+                "$ref": "response.data.id"
+              },
+              {
+                "$ref": "taskId"
+              }
+            ]
+          },
+          "status": {
+            "$coalesce": [
+              {
+                "$ref": "response.status"
+              },
+              {
+                "$ref": "response.state"
+              },
+              {
+                "$ref": "response.data.status"
+              },
+              "queued"
+            ]
+          },
+          "message": {
+            "$coalesce": [
+              {
+                "$ref": "response.error.message"
+              },
+              {
+                "$ref": "response.message"
+              },
+              {
+                "$ref": "response.fail_reason"
+              }
+            ]
+          },
+          "stage": {
+            "$ref": "response.stage"
+          },
+          "queueAhead": {
+            "$ref": "response.queue_position"
+          },
+          "videos": {
+            "$coalesce": [
+              {
+                "$ref": "response.url"
+              },
+              {
+                "$ref": "response.video_url"
+              },
+              {
+                "$ref": "response.data.url"
+              },
+              {
+                "$ref": "response.output.url"
+              }
+            ]
+          },
+          "errorPaths": [
+            "error.code",
+            "error"
+          ],
+          "messagePaths": [
+            "error.message",
+            "message",
+            "fail_reason",
+            "error"
+          ],
+          "resultEphemeral": true
+        }
+      }
+    ]
+  },
+  "documentation": "# Miaowu Videos\n\n喵呜 API 官方兼容视频生成协议插件，对应 `POST /v1/videos` 与轮询 `GET /v1/videos/{id}`。\n\n支持文生视频、图生视频、多图参考、参考视频与参考音频；所有媒体输入仅支持公网 HTTPS/HTTP URL，请求体使用 `model`、`prompt`、`seconds`、`ratio`、`resolution`、`image_urls`、`video_urls`、`audio_urls`（及可选 `auto_upscale`），不发送 `size`、`input_reference` 等未知字段。启用了 `detachedPolling` 分离式回查与 `Idempotency-Key` 幂等提交。\n\n完整接口与字段说明见 [docs/interface.md](docs/interface.md)。\n\n---\n\n# Miaowu Videos 接口字段\n\n## 协议身份\n\n- 插件 ID：`miaowu-videos`\n- Provider ID：`miaowu-videos`\n- 能力：`video`\n- 默认 Base URL：`https://api.miaowuai.store`\n- 鉴权驱动：`bearer`\n- 创建：`POST /v1/videos`\n- 查询：`GET /v1/videos/{{taskId}}`\n- 分离式回查：`detachedPolling: true`（支持 `queue_position` 自适应轮询间隔）\n\n## 配置字段\n\n| 字段 | 类型 | 必填 | 说明 |\n| --- | --- | --- | --- |\n| `apiKey` | secret | 是 | 喵呜 API Key，由宿主写入 `Authorization: Bearer` 请求头。 |\n\n## 统一字段映射\n\n| 统一字段 | 类型 | 必填 | 上游映射 | 说明 |\n| --- | --- | --- | --- | --- |\n| `model` | string | 是 | `model` | 视频模型 ID。 |\n| `prompt` | string | 是 | `prompt` | 视频生成提示词。 |\n| `duration` | integer | 否 | `seconds` | 生成时长（正整数秒），未指定或 `<= 0` 时省略。 |\n| `aspectRatio` | string | 否 | `ratio` | 画面比例；`auto` 或空值省略。 |\n| `resolution` | string | 否 | `resolution` | 输出分辨率（保持原始大小写，如 `480p`、`720p`、`1080p`、`4K`）；`auto` 或空值省略。 |\n| `images` | media[] | 否 | `image_urls` | 按 `order` 排序的公网图片 URL 数组；支持参考图编号 `参考图{n}`。 |\n| `videos` | media[] | 否 | `video_urls` | 按 `order` 排序的公网参考视频 URL 数组。 |\n| `audios` | media[] | 否 | `audio_urls` | 按 `order` 排序的公网参考音频 URL 数组。 |\n| `providerOptions` | object | 否 | `auto_upscale` | 可选 `providerOptions.miaowu-videos.auto_upscale`（如 `{\"model\":\"enhance-video\",\"size\":\"2K\"}`）。 |\n\n## 请求头与幂等\n\n- `Authorization: Bearer <apiKey>`\n- `Idempotency-Key: <request.extra.idempotencyKey>`：宿主自动注入幂等键，网络异常重试不会重复建单或扣费。\n\n## 响应映射与错误处理\n\n- `taskId`：优先读取 `id`，回退 `task_id`、`data.id` 或当前 `taskId`。\n- `status`：读取 `status`（`queued`、`in_progress`、`completed`、`failed`），缺省按 `queued` 处理。\n- `queueAhead`：读取 `queue_position`，用于动态调整分离式回查延迟。\n- `videos`：任务完成后读取 `url`（以及 `video_url`、`data.url`、`output.url`），标记 `resultEphemeral: true`，由宿主立即下载转存本地。\n- `error` / `message`：识别 `error.code` 与字符串型 `error`，读取 `error.message`、`message`、`fail_reason`、`error` 作为失败提示。\n\n<!-- YINGCE_MANIFEST_CONTRACT_START -->\n## Manifest 完整接口定义\n\n以下 JSON 与插件包内实际 `manifest.json` 逐字段一致，覆盖插件身份、权限、配置、鉴权、参数、校验、创建、Agent、查询、取消、结果下载、响应和 Agent 响应映射。`documentation` 字段的值就是当前完整文档；为避免文档在自身内部无限递归，JSON 中仅用等义占位文本表示正文。\n\n```json\n{\n  \"apiVersion\": \"yingce.plugin/v2\",\n  \"id\": \"miaowu-videos\",\n  \"name\": \"Miaowu Videos\",\n  \"version\": \"1.0.0\",\n  \"author\": \"Miaowu / 爱创优\",\n  \"description\": \"喵呜 API 视频生成兼容协议插件（POST /v1/videos）。\",\n  \"permissions\": [\n    \"generation.run\",\n    \"media.read\"\n  ],\n  \"configuration\": {\n    \"fields\": [\n      {\n        \"name\": \"apiKey\",\n        \"type\": \"secret\",\n        \"label\": \"API Key\",\n        \"required\": true\n      }\n    ]\n  },\n  \"contributes\": {\n    \"providers\": [\n      {\n        \"id\": \"miaowu-videos\",\n        \"label\": \"Miaowu Videos (/v1/videos)\",\n        \"capabilities\": [\n          \"video\"\n        ],\n        \"scopes\": [\n          \"admin.system-channel\",\n          \"user.custom-channel\",\n          \"canvas\",\n          \"creation\",\n          \"agent\"\n        ],\n        \"baseUrl\": \"https://api.miaowuai.store\",\n        \"requiresPublicMediaUrls\": true,\n        \"detachedPolling\": true,\n        \"idempotentCreate\": true,\n        \"auth\": {\n          \"type\": \"bearer\",\n          \"field\": \"apiKey\"\n        },\n        \"videoReferences\": {\n          \"layout\": \"image-urls\",\n          \"token\": \"参考图{n}\"\n        },\n        \"parameters\": [\n          {\n            \"name\": \"model\",\n            \"type\": \"string\",\n            \"required\": true,\n            \"mapping\": \"model\",\n            \"description\": \"视频模型 ID。\"\n          },\n          {\n            \"name\": \"prompt\",\n            \"type\": \"string\",\n            \"required\": true,\n            \"mapping\": \"prompt\",\n            \"description\": \"视频生成提示词。\"\n          },\n          {\n            \"name\": \"duration\",\n            \"type\": \"integer\",\n            \"required\": false,\n            \"mapping\": \"seconds\",\n            \"description\": \"请求时长（秒），正整数。\"\n          },\n          {\n            \"name\": \"aspectRatio\",\n            \"type\": \"string\",\n            \"required\": false,\n            \"mapping\": \"ratio\",\n            \"description\": \"画面比例，auto 或空值省略。\"\n          },\n          {\n            \"name\": \"resolution\",\n            \"type\": \"string\",\n            \"required\": false,\n            \"mapping\": \"resolution\",\n            \"description\": \"输出分辨率档位，如 480p、720p、1080p、4K。\"\n          },\n          {\n            \"name\": \"images\",\n            \"type\": \"media[]\",\n            \"required\": false,\n            \"mapping\": \"image_urls\",\n            \"description\": \"按 order 排序的公网图片 URL 数组。\"\n          },\n          {\n            \"name\": \"videos\",\n            \"type\": \"media[]\",\n            \"required\": false,\n            \"mapping\": \"video_urls\",\n            \"description\": \"按 order 排序的公网参考视频 URL 数组。\"\n          },\n          {\n            \"name\": \"audios\",\n            \"type\": \"media[]\",\n            \"required\": false,\n            \"mapping\": \"audio_urls\",\n            \"description\": \"按 order 排序的公网参考音频 URL 数组。\"\n          },\n          {\n            \"name\": \"providerOptions\",\n            \"type\": \"object\",\n            \"required\": false,\n            \"mapping\": \"auto_upscale\",\n            \"description\": \"支持 providerOptions.miaowu-videos.auto_upscale 自动超分配置。\"\n          }\n        ],\n        \"create\": {\n          \"method\": \"POST\",\n          \"path\": \"/v1/videos\",\n          \"contentType\": \"application/json\",\n          \"headers\": {\n            \"Idempotency-Key\": {\n              \"$ref\": \"request.extra.idempotencyKey\"\n            }\n          },\n          \"body\": {\n            \"model\": {\n              \"$ref\": \"request.model\"\n            },\n            \"prompt\": {\n              \"$ref\": \"request.prompt\"\n            },\n            \"seconds\": {\n              \"$omitEmpty\": {\n                \"$if\": {\n                  \"condition\": {\n                    \"$gt\": [\n                      {\n                        \"$ref\": \"request.duration\"\n                      },\n                      0\n                    ]\n                  },\n                  \"then\": {\n                    \"$ref\": \"request.duration\"\n                  },\n                  \"else\": null\n                }\n              }\n            },\n            \"ratio\": {\n              \"$omitEmpty\": {\n                \"$if\": {\n                  \"condition\": {\n                    \"$in\": [\n                      {\n                        \"$lower\": {\n                          \"$trim\": {\n                            \"$ref\": \"request.aspectRatio\"\n                          }\n                        }\n                      },\n                      [\n                        \"\",\n                        \"auto\"\n                      ]\n                    ]\n                  },\n                  \"then\": null,\n                  \"else\": {\n                    \"$trim\": {\n                      \"$ref\": \"request.aspectRatio\"\n                    }\n                  }\n                }\n              }\n            },\n            \"resolution\": {\n              \"$omitEmpty\": {\n                \"$if\": {\n                  \"condition\": {\n                    \"$in\": [\n                      {\n                        \"$lower\": {\n                          \"$trim\": {\n                            \"$ref\": \"request.resolution\"\n                          }\n                        }\n                      },\n                      [\n                        \"\",\n                        \"auto\"\n                      ]\n                    ]\n                  },\n                  \"then\": null,\n                  \"else\": {\n                    \"$trim\": {\n                      \"$ref\": \"request.resolution\"\n                    }\n                  }\n                }\n              }\n            },\n            \"image_urls\": {\n              \"$omitEmpty\": {\n                \"$map\": {\n                  \"from\": {\n                    \"$sortByOrder\": {\n                      \"$ref\": \"request.images\"\n                    }\n                  },\n                  \"as\": \"media\",\n                  \"in\": {\n                    \"$ref\": \"media.value\"\n                  }\n                }\n              }\n            },\n            \"video_urls\": {\n              \"$omitEmpty\": {\n                \"$map\": {\n                  \"from\": {\n                    \"$sortByOrder\": {\n                      \"$ref\": \"request.videos\"\n                    }\n                  },\n                  \"as\": \"media\",\n                  \"in\": {\n                    \"$ref\": \"media.value\"\n                  }\n                }\n              }\n            },\n            \"audio_urls\": {\n              \"$omitEmpty\": {\n                \"$map\": {\n                  \"from\": {\n                    \"$sortByOrder\": {\n                      \"$ref\": \"request.audios\"\n                    }\n                  },\n                  \"as\": \"media\",\n                  \"in\": {\n                    \"$ref\": \"media.value\"\n                  }\n                }\n              }\n            },\n            \"auto_upscale\": {\n              \"$omitEmpty\": {\n                \"$ref\": \"request.providerOptions.miaowu-videos.auto_upscale\"\n              }\n            }\n          }\n        },\n        \"poll\": {\n          \"method\": \"GET\",\n          \"path\": \"/v1/videos/{{taskId}}\"\n        },\n        \"response\": {\n          \"taskId\": {\n            \"$coalesce\": [\n              {\n                \"$ref\": \"response.id\"\n              },\n              {\n                \"$ref\": \"response.task_id\"\n              },\n              {\n                \"$ref\": \"response.data.id\"\n              },\n              {\n                \"$ref\": \"taskId\"\n              }\n            ]\n          },\n          \"status\": {\n            \"$coalesce\": [\n              {\n                \"$ref\": \"response.status\"\n              },\n              {\n                \"$ref\": \"response.state\"\n              },\n              {\n                \"$ref\": \"response.data.status\"\n              },\n              \"queued\"\n            ]\n          },\n          \"message\": {\n            \"$coalesce\": [\n              {\n                \"$ref\": \"response.error.message\"\n              },\n              {\n                \"$ref\": \"response.message\"\n              },\n              {\n                \"$ref\": \"response.fail_reason\"\n              }\n            ]\n          },\n          \"stage\": {\n            \"$ref\": \"response.stage\"\n          },\n          \"queueAhead\": {\n            \"$ref\": \"response.queue_position\"\n          },\n          \"videos\": {\n            \"$coalesce\": [\n              {\n                \"$ref\": \"response.url\"\n              },\n              {\n                \"$ref\": \"response.video_url\"\n              },\n              {\n                \"$ref\": \"response.data.url\"\n              },\n              {\n                \"$ref\": \"response.output.url\"\n              }\n            ]\n          },\n          \"errorPaths\": [\n            \"error.code\",\n            \"error\"\n          ],\n          \"messagePaths\": [\n            \"error.message\",\n            \"message\",\n            \"fail_reason\",\n            \"error\"\n          ],\n          \"resultEphemeral\": true\n        }\n      }\n    ]\n  },\n  \"documentation\": \"<当前插件的完整 documentation，由 README.md 与 docs/interface.md 拼接而成；为避免 JSON 递归，此处不重复展开正文。>\"\n}\n```\n<!-- YINGCE_MANIFEST_CONTRACT_END -->\n"
+}

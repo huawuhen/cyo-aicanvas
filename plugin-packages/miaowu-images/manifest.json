@@ -1,0 +1,345 @@
+{
+  "apiVersion": "yingce.plugin/v2",
+  "id": "miaowu-images",
+  "name": "Miaowu Images",
+  "version": "1.0.0",
+  "author": "Miaowu / 爱创优",
+  "description": "喵呜 API 图片生成兼容协议插件（POST /v1/images）。",
+  "permissions": [
+    "generation.run",
+    "media.read"
+  ],
+  "configuration": {
+    "fields": [
+      {
+        "name": "apiKey",
+        "type": "secret",
+        "label": "API Key",
+        "required": true
+      }
+    ]
+  },
+  "contributes": {
+    "providers": [
+      {
+        "id": "miaowu-images",
+        "label": "Miaowu Images (/v1/images)",
+        "capabilities": [
+          "image"
+        ],
+        "scopes": [
+          "admin.system-channel",
+          "user.custom-channel",
+          "canvas",
+          "creation",
+          "agent"
+        ],
+        "baseUrl": "https://api.miaowuai.store",
+        "requiresPublicMediaUrls": true,
+        "idempotentCreate": true,
+        "auth": {
+          "type": "bearer",
+          "field": "apiKey"
+        },
+        "imageParameters": [
+          {
+            "name": "size",
+            "label": "画幅比例",
+            "type": "string",
+            "binding": "aspectRatio",
+            "encoding": "ratio",
+            "pricing": true
+          },
+          {
+            "name": "imageResolution",
+            "label": "分辨率",
+            "type": "string",
+            "binding": "resolution",
+            "pricing": true
+          },
+          {
+            "name": "count",
+            "label": "生成数量",
+            "type": "integer",
+            "binding": "imageCount",
+            "min": 1,
+            "max": 1,
+            "step": 1,
+            "default": 1
+          }
+        ],
+        "parameters": [
+          {
+            "name": "model",
+            "type": "string",
+            "required": true,
+            "mapping": "model",
+            "description": "图片模型 ID。"
+          },
+          {
+            "name": "prompt",
+            "type": "string",
+            "required": true,
+            "mapping": "prompt",
+            "description": "图片生成提示词。"
+          },
+          {
+            "name": "images",
+            "type": "media[]",
+            "required": false,
+            "mapping": "image_urls",
+            "description": "按 order 排序的公网参考图 URL 数组。"
+          },
+          {
+            "name": "aspectRatio",
+            "type": "string",
+            "required": false,
+            "mapping": "ratio",
+            "description": "画面比例，auto 或空值省略。"
+          },
+          {
+            "name": "resolution",
+            "type": "string",
+            "required": false,
+            "mapping": "resolution",
+            "description": "输出分辨率档位，auto 或空值省略。"
+          },
+          {
+            "name": "imageCount",
+            "type": "integer",
+            "required": false,
+            "mapping": "固定 1（不发送 n）",
+            "description": "单次任务固定生成 1 张图片。"
+          }
+        ],
+        "validations": [
+          {
+            "assert": {
+              "$eq": [
+                {
+                  "$len": {
+                    "$filter": {
+                      "from": {
+                        "$ref": "request.images"
+                      },
+                      "as": "media",
+                      "where": {
+                        "$eq": [
+                          {
+                            "$ref": "media.role"
+                          },
+                          "mask"
+                        ]
+                      }
+                    }
+                  }
+                },
+                0
+              ]
+            },
+            "message": "Miaowu Images 不支持蒙版（mask）局部编辑，请改用提示词描述修改区域"
+          },
+          {
+            "assert": {
+              "$or": [
+                {
+                  "$eq": [
+                    {
+                      "$ref": "request.imageCount"
+                    },
+                    null
+                  ]
+                },
+                {
+                  "$eq": [
+                    {
+                      "$ref": "request.imageCount"
+                    },
+                    0
+                  ]
+                },
+                {
+                  "$eq": [
+                    {
+                      "$ref": "request.imageCount"
+                    },
+                    1
+                  ]
+                }
+              ]
+            },
+            "message": "Miaowu Images 单次任务固定生成 1 张图片"
+          }
+        ],
+        "create": {
+          "method": "POST",
+          "path": "/v1/images",
+          "contentType": "application/json",
+          "headers": {
+            "Idempotency-Key": {
+              "$ref": "request.extra.idempotencyKey"
+            }
+          },
+          "body": {
+            "model": {
+              "$ref": "request.model"
+            },
+            "prompt": {
+              "$ref": "request.prompt"
+            },
+            "ratio": {
+              "$omitEmpty": {
+                "$if": {
+                  "condition": {
+                    "$in": [
+                      {
+                        "$lower": {
+                          "$trim": {
+                            "$ref": "request.aspectRatio"
+                          }
+                        }
+                      },
+                      [
+                        "",
+                        "auto"
+                      ]
+                    ]
+                  },
+                  "then": null,
+                  "else": {
+                    "$trim": {
+                      "$ref": "request.aspectRatio"
+                    }
+                  }
+                }
+              }
+            },
+            "resolution": {
+              "$omitEmpty": {
+                "$if": {
+                  "condition": {
+                    "$in": [
+                      {
+                        "$lower": {
+                          "$trim": {
+                            "$ref": "request.resolution"
+                          }
+                        }
+                      },
+                      [
+                        "",
+                        "auto"
+                      ]
+                    ]
+                  },
+                  "then": null,
+                  "else": {
+                    "$trim": {
+                      "$ref": "request.resolution"
+                    }
+                  }
+                }
+              }
+            },
+            "image_urls": {
+              "$omitEmpty": {
+                "$map": {
+                  "from": {
+                    "$sortByOrder": {
+                      "$ref": "request.images"
+                    }
+                  },
+                  "as": "media",
+                  "in": {
+                    "$ref": "media.value"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "poll": {
+          "method": "GET",
+          "path": "/v1/images/{{taskId}}"
+        },
+        "result": {
+          "method": "GET",
+          "path": "/v1/images/{{taskId}}/content"
+        },
+        "response": {
+          "taskId": {
+            "$coalesce": [
+              {
+                "$ref": "response.id"
+              },
+              {
+                "$ref": "response.task_id"
+              },
+              {
+                "$ref": "response.data.id"
+              },
+              {
+                "$ref": "taskId"
+              }
+            ]
+          },
+          "status": {
+            "$coalesce": [
+              {
+                "$ref": "response.status"
+              },
+              {
+                "$ref": "response.state"
+              },
+              {
+                "$ref": "response.data.status"
+              },
+              "queued"
+            ]
+          },
+          "message": {
+            "$coalesce": [
+              {
+                "$ref": "response.error.message"
+              },
+              {
+                "$ref": "response.message"
+              },
+              {
+                "$ref": "response.fail_reason"
+              }
+            ]
+          },
+          "images": {
+            "$coalesce": [
+              {
+                "$ref": "response.url"
+              },
+              {
+                "$ref": "response.image_url"
+              },
+              {
+                "$ref": "response.data.url"
+              },
+              {
+                "$ref": "response.output.url"
+              }
+            ]
+          },
+          "errorPaths": [
+            "error.code",
+            "error"
+          ],
+          "messagePaths": [
+            "error.message",
+            "message",
+            "fail_reason",
+            "error"
+          ],
+          "resultEphemeral": true
+        }
+      }
+    ]
+  },
+  "documentation": "# Miaowu Images\n\n喵呜 API 官方兼容图片生成协议插件，对应 `POST /v1/images`、轮询 `GET /v1/images/{id}` 与兜底结果下载 `GET /v1/images/{id}/content`。\n\n参考图仅支持公网 HTTPS/HTTP URL，请求体中仅发送 `model`、`prompt`、`ratio`、`resolution`、`image_urls`，不发送 `n`、`size`、`seconds` 等未知字段。每次请求固定生成 1 张图片，并自动附带 `Idempotency-Key` 幂等请求头。\n\n完整接口与字段说明见 [docs/interface.md](docs/interface.md)。\n\n---\n\n# Miaowu Images 接口字段\n\n## 协议身份\n\n- 插件 ID：`miaowu-images`\n- Provider ID：`miaowu-images`\n- 能力：`image`\n- 默认 Base URL：`https://api.miaowuai.store`\n- 鉴权驱动：`bearer`\n- 创建：`POST /v1/images`\n- 查询：`GET /v1/images/{{taskId}}`\n- 结果下载：`GET /v1/images/{{taskId}}/content`\n\n## 配置字段\n\n| 字段 | 类型 | 必填 | 说明 |\n| --- | --- | --- | --- |\n| `apiKey` | secret | 是 | 喵呜 API Key，由宿主写入 `Authorization: Bearer` 请求头。 |\n\n## 统一字段映射\n\n| 统一字段 | 类型 | 必填 | 上游映射 | 说明 |\n| --- | --- | --- | --- | --- |\n| `model` | string | 是 | `model` | 图片模型 ID（支持含空格的模型名，如 `GPT Image 2.6 Flare`）。 |\n| `prompt` | string | 是 | `prompt` | 图片生成或编辑提示词。 |\n| `images` | media[] | 否 | `image_urls` | 按 `order` 排序后的公网图片 URL 数组；传入即按图生图处理，不支持本地文件或蒙版。 |\n| `aspectRatio` | string | 否 | `ratio` | 画面比例（如 `16:9`、`1:1`、`21:9`）；`auto` 或空值省略。 |\n| `resolution` | string | 否 | `resolution` | 输出分辨率档位（如 `1080p`）；`auto` 或空值省略。 |\n| `imageCount` | integer | 否 | 不发送（固定 1） | 喵呜 `/v1/images` 单次只生成 1 张图片，不发送 `n`。 |\n\n## 请求头与幂等\n\n- `Authorization: Bearer <apiKey>`\n- `Idempotency-Key: <request.extra.idempotencyKey>`：宿主自动注入幂等键，网络异常重试不会重复建单或扣费。\n\n## 响应映射与错误处理\n\n- `taskId`：优先读取 `id`，回退 `task_id`、`data.id` 或当前 `taskId`。\n- `status`：读取 `status`（`queued`、`in_progress`、`completed`、`failed`），缺省按 `queued` 处理。\n- `images`：任务完成后优先读取 `url`（以及 `image_url`、`data.url`、`output.url`）；若已完成但 `url` 缺省，宿主调用 `GET /v1/images/{{taskId}}/content` 携带同一 API Key 下载图片二进制并转存本地，标记 `resultEphemeral: true`。\n- `error` / `message`：识别 `error.code` 与字符串型 `error`，读取 `error.message`、`message`、`fail_reason`、`error` 作为失败提示。\n\n<!-- YINGCE_MANIFEST_CONTRACT_START -->\n## Manifest 完整接口定义\n\n以下 JSON 与插件包内实际 `manifest.json` 逐字段一致，覆盖插件身份、权限、配置、鉴权、参数、校验、创建、Agent、查询、取消、结果下载、响应和 Agent 响应映射。`documentation` 字段的值就是当前完整文档；为避免文档在自身内部无限递归，JSON 中仅用等义占位文本表示正文。\n\n```json\n{\n  \"apiVersion\": \"yingce.plugin/v2\",\n  \"id\": \"miaowu-images\",\n  \"name\": \"Miaowu Images\",\n  \"version\": \"1.0.0\",\n  \"author\": \"Miaowu / 爱创优\",\n  \"description\": \"喵呜 API 图片生成兼容协议插件（POST /v1/images）。\",\n  \"permissions\": [\n    \"generation.run\",\n    \"media.read\"\n  ],\n  \"configuration\": {\n    \"fields\": [\n      {\n        \"name\": \"apiKey\",\n        \"type\": \"secret\",\n        \"label\": \"API Key\",\n        \"required\": true\n      }\n    ]\n  },\n  \"contributes\": {\n    \"providers\": [\n      {\n        \"id\": \"miaowu-images\",\n        \"label\": \"Miaowu Images (/v1/images)\",\n        \"capabilities\": [\n          \"image\"\n        ],\n        \"scopes\": [\n          \"admin.system-channel\",\n          \"user.custom-channel\",\n          \"canvas\",\n          \"creation\",\n          \"agent\"\n        ],\n        \"baseUrl\": \"https://api.miaowuai.store\",\n        \"requiresPublicMediaUrls\": true,\n        \"idempotentCreate\": true,\n        \"auth\": {\n          \"type\": \"bearer\",\n          \"field\": \"apiKey\"\n        },\n        \"imageParameters\": [\n          {\n            \"name\": \"size\",\n            \"label\": \"画幅比例\",\n            \"type\": \"string\",\n            \"binding\": \"aspectRatio\",\n            \"encoding\": \"ratio\",\n            \"pricing\": true\n          },\n          {\n            \"name\": \"imageResolution\",\n            \"label\": \"分辨率\",\n            \"type\": \"string\",\n            \"binding\": \"resolution\",\n            \"pricing\": true\n          },\n          {\n            \"name\": \"count\",\n            \"label\": \"生成数量\",\n            \"type\": \"integer\",\n            \"binding\": \"imageCount\",\n            \"min\": 1,\n            \"max\": 1,\n            \"step\": 1,\n            \"default\": 1\n          }\n        ],\n        \"parameters\": [\n          {\n            \"name\": \"model\",\n            \"type\": \"string\",\n            \"required\": true,\n            \"mapping\": \"model\",\n            \"description\": \"图片模型 ID。\"\n          },\n          {\n            \"name\": \"prompt\",\n            \"type\": \"string\",\n            \"required\": true,\n            \"mapping\": \"prompt\",\n            \"description\": \"图片生成提示词。\"\n          },\n          {\n            \"name\": \"images\",\n            \"type\": \"media[]\",\n            \"required\": false,\n            \"mapping\": \"image_urls\",\n            \"description\": \"按 order 排序的公网参考图 URL 数组。\"\n          },\n          {\n            \"name\": \"aspectRatio\",\n            \"type\": \"string\",\n            \"required\": false,\n            \"mapping\": \"ratio\",\n            \"description\": \"画面比例，auto 或空值省略。\"\n          },\n          {\n            \"name\": \"resolution\",\n            \"type\": \"string\",\n            \"required\": false,\n            \"mapping\": \"resolution\",\n            \"description\": \"输出分辨率档位，auto 或空值省略。\"\n          },\n          {\n            \"name\": \"imageCount\",\n            \"type\": \"integer\",\n            \"required\": false,\n            \"mapping\": \"固定 1（不发送 n）\",\n            \"description\": \"单次任务固定生成 1 张图片。\"\n          }\n        ],\n        \"validations\": [\n          {\n            \"assert\": {\n              \"$eq\": [\n                {\n                  \"$len\": {\n                    \"$filter\": {\n                      \"from\": {\n                        \"$ref\": \"request.images\"\n                      },\n                      \"as\": \"media\",\n                      \"where\": {\n                        \"$eq\": [\n                          {\n                            \"$ref\": \"media.role\"\n                          },\n                          \"mask\"\n                        ]\n                      }\n                    }\n                  }\n                },\n                0\n              ]\n            },\n            \"message\": \"Miaowu Images 不支持蒙版（mask）局部编辑，请改用提示词描述修改区域\"\n          },\n          {\n            \"assert\": {\n              \"$or\": [\n                {\n                  \"$eq\": [\n                    {\n                      \"$ref\": \"request.imageCount\"\n                    },\n                    null\n                  ]\n                },\n                {\n                  \"$eq\": [\n                    {\n                      \"$ref\": \"request.imageCount\"\n                    },\n                    0\n                  ]\n                },\n                {\n                  \"$eq\": [\n                    {\n                      \"$ref\": \"request.imageCount\"\n                    },\n                    1\n                  ]\n                }\n              ]\n            },\n            \"message\": \"Miaowu Images 单次任务固定生成 1 张图片\"\n          }\n        ],\n        \"create\": {\n          \"method\": \"POST\",\n          \"path\": \"/v1/images\",\n          \"contentType\": \"application/json\",\n          \"headers\": {\n            \"Idempotency-Key\": {\n              \"$ref\": \"request.extra.idempotencyKey\"\n            }\n          },\n          \"body\": {\n            \"model\": {\n              \"$ref\": \"request.model\"\n            },\n            \"prompt\": {\n              \"$ref\": \"request.prompt\"\n            },\n            \"ratio\": {\n              \"$omitEmpty\": {\n                \"$if\": {\n                  \"condition\": {\n                    \"$in\": [\n                      {\n                        \"$lower\": {\n                          \"$trim\": {\n                            \"$ref\": \"request.aspectRatio\"\n                          }\n                        }\n                      },\n                      [\n                        \"\",\n                        \"auto\"\n                      ]\n                    ]\n                  },\n                  \"then\": null,\n                  \"else\": {\n                    \"$trim\": {\n                      \"$ref\": \"request.aspectRatio\"\n                    }\n                  }\n                }\n              }\n            },\n            \"resolution\": {\n              \"$omitEmpty\": {\n                \"$if\": {\n                  \"condition\": {\n                    \"$in\": [\n                      {\n                        \"$lower\": {\n                          \"$trim\": {\n                            \"$ref\": \"request.resolution\"\n                          }\n                        }\n                      },\n                      [\n                        \"\",\n                        \"auto\"\n                      ]\n                    ]\n                  },\n                  \"then\": null,\n                  \"else\": {\n                    \"$trim\": {\n                      \"$ref\": \"request.resolution\"\n                    }\n                  }\n                }\n              }\n            },\n            \"image_urls\": {\n              \"$omitEmpty\": {\n                \"$map\": {\n                  \"from\": {\n                    \"$sortByOrder\": {\n                      \"$ref\": \"request.images\"\n                    }\n                  },\n                  \"as\": \"media\",\n                  \"in\": {\n                    \"$ref\": \"media.value\"\n                  }\n                }\n              }\n            }\n          }\n        },\n        \"poll\": {\n          \"method\": \"GET\",\n          \"path\": \"/v1/images/{{taskId}}\"\n        },\n        \"result\": {\n          \"method\": \"GET\",\n          \"path\": \"/v1/images/{{taskId}}/content\"\n        },\n        \"response\": {\n          \"taskId\": {\n            \"$coalesce\": [\n              {\n                \"$ref\": \"response.id\"\n              },\n              {\n                \"$ref\": \"response.task_id\"\n              },\n              {\n                \"$ref\": \"response.data.id\"\n              },\n              {\n                \"$ref\": \"taskId\"\n              }\n            ]\n          },\n          \"status\": {\n            \"$coalesce\": [\n              {\n                \"$ref\": \"response.status\"\n              },\n              {\n                \"$ref\": \"response.state\"\n              },\n              {\n                \"$ref\": \"response.data.status\"\n              },\n              \"queued\"\n            ]\n          },\n          \"message\": {\n            \"$coalesce\": [\n              {\n                \"$ref\": \"response.error.message\"\n              },\n              {\n                \"$ref\": \"response.message\"\n              },\n              {\n                \"$ref\": \"response.fail_reason\"\n              }\n            ]\n          },\n          \"images\": {\n            \"$coalesce\": [\n              {\n                \"$ref\": \"response.url\"\n              },\n              {\n                \"$ref\": \"response.image_url\"\n              },\n              {\n                \"$ref\": \"response.data.url\"\n              },\n              {\n                \"$ref\": \"response.output.url\"\n              }\n            ]\n          },\n          \"errorPaths\": [\n            \"error.code\",\n            \"error\"\n          ],\n          \"messagePaths\": [\n            \"error.message\",\n            \"message\",\n            \"fail_reason\",\n            \"error\"\n          ],\n          \"resultEphemeral\": true\n        }\n      }\n    ]\n  },\n  \"documentation\": \"<当前插件的完整 documentation，由 README.md 与 docs/interface.md 拼接而成；为避免 JSON 递归，此处不重复展开正文。>\"\n}\n```\n<!-- YINGCE_MANIFEST_CONTRACT_END -->\n"
+}
