@@ -34,4 +34,10 @@ describe("safe upstream error details", () => {
     test("upstream marker does not bypass URL hiding", () => {
         expect(generationErrorMessage("模型服务请求失败；上游：https://private.test")).toBe("模型服务请求失败");
     });
+    test("explains public media URL requirement instead of generic network failure", () => {
+        const message = '参数 ref_image_0 URL地址不合法/不存在: Get "[链接已隐藏]": dial tcp [地址已隐藏]: connect: connection refused';
+        const formatted = generationErrorMessage(message);
+        expect(formatted).toBe("参考素材需要公网可访问的地址，请联系管理员配置公网访问地址或对象存储。");
+        expect(generationErrorMessage(formatted)).toBe(formatted);
+    });
 });

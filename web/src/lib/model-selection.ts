@@ -4,7 +4,7 @@ import { videoResolutionComparisonKey } from "@/lib/video-generation-options";
 import { imageParameterRequest, imageParameterDefaults, imageParameterAccepts } from "./image-parameters";
 import { imageSizePresets } from "@/lib/image-size-presets";
 import { currentGenerationBatchLimit } from "./generation-batch-limit";
-import { modelOptionName, PUBLIC_MODEL_CATALOG_ID, resolveModelChannel, resolveModelRequestConfig, selectableModelsByCapability, type AiConfig, type ModelCapability } from "@/stores/use-config-store";
+import { modelDisplayName, modelOptionName, PUBLIC_MODEL_CATALOG_ID, resolveModelChannel, resolveModelRequestConfig, selectableModelsByCapability, type AiConfig, type ModelCapability } from "@/stores/use-config-store";
 
 export type ModelInputSummary = {
     textCount: number;
@@ -159,6 +159,7 @@ export function modelCompatibilityError(config: AiConfig, model: string, require
         const profile = modelCapabilityConfigFor(config, model).video!;
         if (requirements.videoSeconds && !videoDurationAllowed(profile, Number(requirements.videoSeconds))) return "不支持当前视频时长";
         if (!input) return "";
+        if (profile.references.minImages > 0 && visualInputCount < profile.references.minImages) return `当前模型至少需要 ${profile.references.minImages} 张参考图`;
         if (visualInputCount > profile.references.maxImages) return `最多支持 ${profile.references.maxImages} 张参考图`;
         if (input.videoCount > profile.references.maxVideos) return `最多支持 ${profile.references.maxVideos} 个参考视频`;
         if (input.audioCount > profile.references.maxAudios) return `最多支持 ${profile.references.maxAudios} 个参考音频`;
@@ -504,6 +505,32 @@ export function resolveVideoOperation(input: ModelInputSummary, storedOperation?
     if (storedOperation === "reference_to_video" && input.imageCount + input.characterCount > 0) return storedOperation;
     if (storedOperation && !["text_to_video", "image_to_video", "audio_to_video", "extend", "reference_to_video"].includes(storedOperation)) return storedOperation;
     return inferVideoOperation(input);
+}
+
+export function missingReferenceInputError(config: AiConfig, model: string, capability: ModelCapability, input?: ModelInputSummary) {
+    if (!model || !input || (capability !== "video" && capability !== "image")) return "";
+    const channel = resolveModelChannel(config, model);
+    const cost = channel.modelCosts?.find((item) => item.model === modelOptionName(model));
+    const specs = cost?.logicalCapabilityProfiles?.length ? cost.logicalCapabilityProfiles : cost?.logicalCapabilitySpec ? [cost.logicalCapabilitySpec] : [];
+    const visualCount = (input.imageCount || 0) + (input.characterCount || 0);
+    const label = modelDisplayName(config, model) || "当前模型";
+    if (specs.length) {
+        const missing = specs.map((spec) => {
+            const minImages = spec.inputs?.image?.min ?? 0;
+            if (minImages > 0 && visualCount < minImages) return `${label} 需要至少 ${minImages} 张参考图`;
+            const minVideos = spec.inputs?.video?.min ?? 0;
+            if (minVideos > 0 && (input.videoCount || 0) < minVideos) return `${label} 需要至少 ${minVideos} 个参考视频`;
+            const minAudios = spec.inputs?.audio?.min ?? 0;
+            if (minAudios > 0 && (input.audioCount || 0) < minAudios) return `${label} 需要至少 ${minAudios} 段参考音频`;
+            return "";
+        });
+        return missing.some((item) => !item) ? "" : missing[0] || "";
+    }
+    if (capability === "video") {
+        const minImages = modelCapabilityConfigFor(config, model).video?.references.minImages ?? 0;
+        if (minImages > 0 && visualCount < minImages) return `${label} 需要至少 ${minImages} 张参考图`;
+    }
+    return "";
 }
 
 function videoOperationLabel(operation: string) {

@@ -25,6 +25,7 @@ func TestUserFacingTaskErrorMatchesCanvasNodeClassification(t *testing.T) {
 		{"large image hint", `模型服务拒绝请求；上游：image file too large: 25MB`, "模型服务拒绝请求；参考图片超过模型支持的大小限制，请压缩图片后重试。"},
 		{"moderation", "sensitive_words_detected", taskErrorModerationMessage},
 		{"storage", "参考图片上传失败：bucket denied", "参考素材上传到对象存储失败，请检查对象存储配置后重试。"},
+		{"public media url unreachable", `参数 ref_image_0 URL地址不合法/不存在: Get "[链接已隐藏]": dial tcp [地址已隐藏]: connect: connection refused`, "参考素材需要公网可访问的地址，请联系管理员配置公网访问地址或对象存储。"},
 		{"readable chinese", "模型服务拒绝了请求，请检查模型和参数", "模型服务拒绝了请求，请检查模型和参数"},
 		{"empty", "", taskErrorDefaultMessage},
 	} {

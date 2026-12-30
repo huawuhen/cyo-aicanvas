@@ -88,6 +88,8 @@ export function generationErrorMessage(error: unknown) {
     const providerMessage = extractStructuredProviderMessage(raw) || extractWrappedProviderMessage(raw);
     const displayMessage = providerMessage || raw;
     if (isContentModerationError(displayMessage)) return contentModerationMessage(displayMessage);
+    const publicMediaMessage = publicMediaURLFailureMessage(raw) || publicMediaURLFailureMessage(displayMessage);
+    if (publicMediaMessage) return publicMediaMessage;
     const resourceStorageMessage = resourceStorageFailureMessage(raw) || resourceStorageFailureMessage(displayMessage);
     if (resourceStorageMessage) return resourceStorageMessage;
     if (isNetworkFailure(displayMessage)) return NETWORK_ERROR_MESSAGE;
@@ -253,6 +255,20 @@ function resourceStorageFailureMessage(value: string) {
     if (/\bUserDisable\b/i.test(value)) return "对象存储账号已停用，请检查或更换对象存储配置。";
     if (/(?:参考(?:图片|媒体)上传失败|OSS 上传失败|对象存储|腾讯云 COS|七牛云|火山引擎 TOS)/i.test(value)) {
         return "参考素材上传到对象存储失败，请检查对象存储配置后重试。";
+    }
+    return "";
+}
+
+function publicMediaURLFailureMessage(value: string) {
+    if (!value) return "";
+    if (value.includes("参考素材需要公网可访问的地址")) {
+        return "参考素材需要公网可访问的地址，请联系管理员配置公网访问地址或对象存储。";
+    }
+    // AutoDL 等需要公网拉取参考素材的服务在无法访问参考 URL 时会包出 参数 ref_image_0 URL地址不合法/不存在: Get ...: dial tcp ...: connect: connection refused。
+    const hasMediaField = /(?:ref_image_\d+|ref_audio_\d+|first_frame|last_frame|URL地址不合法\/不存在)/i.test(value);
+    if (!hasMediaField) return "";
+    if (/(?:dial tcp|connection refused|no such host|i\/o timeout|context deadline exceeded|URL地址不合法\/不存在|invalid url|unreachable)/i.test(value)) {
+        return "参考素材需要公网可访问的地址，请联系管理员配置公网访问地址或对象存储。";
     }
     return "";
 }

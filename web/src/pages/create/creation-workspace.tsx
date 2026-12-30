@@ -49,7 +49,7 @@ import { buildImageResolutionOptions, formatImageResolutionSize, supportsImageRe
 import type { ImageCapabilityConfig, VideoCapabilityConfig } from "@/lib/model-capabilities";
 import { mediaSettingIssues } from "@/lib/media-settings";
 import { MediaSettingsNotice } from "@/components/media-settings-notice";
-import { mergedImageCapabilityConfig, type ModelRequirements } from "@/lib/model-selection";
+import { mergedImageCapabilityConfig, missingReferenceInputError, type ModelRequirements } from "@/lib/model-selection";
 import { imageQualityLabel } from "@/lib/image-quality";
 import { modelQuoteDescription, modelQuoteRequest } from "@/lib/model-pricing";
 import { quoteModel, type LogicalModelQuote } from "@/services/api/logical-models";
@@ -262,7 +262,8 @@ export function CreationComposer(props: ComposerProps) {
     const settingsError = mediaSettingIssues(props.config, props.mode, props.model)
         .map((item) => item.message)
         .join("；");
-    const canSubmit = Boolean(props.prompt.trim()) && !interactionBusy && !settingsError;
+    const referenceError = missingReferenceInputError(props.config, props.model, props.mode, props.modelRequirements.input);
+    const canSubmit = Boolean(props.prompt.trim()) && !interactionBusy && !settingsError && !referenceError;
     const creditsEnabled = useUserStore((state) => state.features.creditsEnabled);
     const userId = useUserStore((state) => state.user?.id);
     const priceChannel = resolveModelChannel(props.config, props.model);
@@ -711,7 +712,7 @@ export function CreationComposer(props: ComposerProps) {
                     }
                     onClick={interactionBusy ? undefined : props.onSubmit}
                     aria-label={actionLabel}
-                    title={!canSubmit && !interactionBusy ? "输入创作想法后即可生成" : actionLabel}
+                    title={!canSubmit && !interactionBusy ? referenceError || "输入创作想法后即可生成" : actionLabel}
                 >
                     {showWorkingGlow ? <WorkingGlow active color="var(--creation-text)" radius="var(--button-radius)" /> : null}
                     {showCost ? (
@@ -726,6 +727,11 @@ export function CreationComposer(props: ComposerProps) {
                     </span>
                 </Button>
             </footer>
+            {referenceError ? (
+                <div role="status" className="px-3 pb-2 text-xs text-[var(--amber-500,#b45309)]">
+                    {referenceError}
+                </div>
+            ) : null}
             {props.mode === "image" || props.mode === "video" ? (
                 <MediaSettingsNotice
                     config={{ ...props.config, model: props.model }}

@@ -32,6 +32,8 @@ var (
 	taskErrorWrappedStatusPrefix   = regexp.MustCompile(`(?i)^\d{3}(?:\s+(?:Bad Gateway|Service Unavailable|Gateway Timeout|Internal Server Error|Not Found|Unauthorized|Forbidden|Too Many Requests))?\s*[:：-]?\s*`)
 	taskErrorStorageDisabled       = regexp.MustCompile(`(?i)\bUserDisable\b`)
 	taskErrorStorageUpload         = regexp.MustCompile(`(?i)(?:参考(?:图片|媒体)上传失败|OSS 上传失败|对象存储|腾讯云 COS|七牛云)`)
+	taskErrorPublicMediaField      = regexp.MustCompile(`(?i)(?:ref_image_\d+|ref_audio_\d+|first_frame|last_frame|URL地址不合法/不存在)`)
+	taskErrorPublicMediaReason     = regexp.MustCompile(`(?i)(?:dial tcp|connection refused|no such host|i/o timeout|context deadline exceeded|URL地址不合法/不存在|invalid url|unreachable)`)
 )
 
 // userFacingTaskError 把任务里保存的原始错误转换成用户能看懂的中文原因。
@@ -78,6 +80,12 @@ func classifyUserFacingTaskError(raw string) string {
 		return message
 	}
 	if message := taskErrorStorageMessage(display); message != "" {
+		return message
+	}
+	if message := taskErrorPublicMediaURLMessage(raw); message != "" {
+		return message
+	}
+	if message := taskErrorPublicMediaURLMessage(display); message != "" {
 		return message
 	}
 	if taskErrorNetworkPattern.MatchString(display) {
@@ -204,6 +212,13 @@ func taskErrorStorageMessage(value string) string {
 		return "参考素材上传到对象存储失败，请检查对象存储配置后重试。"
 	}
 	return ""
+}
+
+func taskErrorPublicMediaURLMessage(value string) string {
+	if value == "" || !taskErrorPublicMediaField.MatchString(value) || !taskErrorPublicMediaReason.MatchString(value) {
+		return ""
+	}
+	return "参考素材需要公网可访问的地址，请联系管理员配置公网访问地址或对象存储。"
 }
 
 // Only known upstream failure classes become user hints; never echo upstream text.

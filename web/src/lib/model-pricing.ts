@@ -1,4 +1,4 @@
-import { modelRequestOptions, resolveVideoOperation, type ModelRequirements } from "@/lib/model-selection";
+import { modelCompatibilityError, modelRequestOptions, resolveVideoOperation, type ModelRequirements } from "@/lib/model-selection";
 import { mediaSettingIssues, resolvedMediaConfig } from "@/lib/media-settings";
 import { videoResolutionComparisonKey } from "@/lib/video-generation-options";
 import { imagePriceSelector, normalizeImagePriceSelector } from "@/lib/image-pricing";
@@ -147,6 +147,7 @@ export function systemModelQuoteRequest(config: AiConfig, value: string, capabil
     if (!capability || !value) return undefined;
     config = requestPricingConfig(config, value, capability, requirements);
     if (mediaSettingIssues(config, capability, value).length) return undefined;
+    if (requirements?.input && modelCompatibilityError(config, value, requirements)) return undefined;
     const channel = resolveModelChannel(config, value);
     if (channel.scope !== "system") return undefined;
     const cost = channel.modelCosts?.find((item) => item.model === modelOptionName(value));

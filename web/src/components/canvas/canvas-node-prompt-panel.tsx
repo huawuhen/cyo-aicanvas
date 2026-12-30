@@ -18,7 +18,7 @@ import { CreditSymbol, requestCreditCost } from "@/constant/credits";
 import { canvasThemes } from "@/lib/canvas-theme";
 import { modelQuoteDescription, modelQuoteRequest } from "@/lib/model-pricing";
 import { modelCompatibilityError, modelRequestOptions, type ModelRequirements } from "@/lib/model-selection";
-import { canvasVideoFrameIssue, canvasVideoOperation, canvasVideoReferenceMode, usesProjectedVideoReferences, videoMediaMentionIssue, videoReferenceOperation } from "@/lib/canvas/canvas-video-reference-mode";
+import { canvasVideoFrameIssue, canvasVideoOperation, canvasVideoReferenceMode, preferredVideoReferenceMode, usesProjectedVideoReferences, videoMediaMentionIssue, videoReferenceOperation } from "@/lib/canvas/canvas-video-reference-mode";
 import { videoRemakeInputIssue } from "@/lib/canvas/canvas-video-regeneration";
 import { useGenerationBatchLimit, batchQuoteTotal } from "@/lib/generation-batch-limit";
 import { getGenerationCount } from "@/lib/canvas/canvas-project-generation";
@@ -264,6 +264,12 @@ export function CanvasNodePromptPanel({
     };
     const videoProfile = mode === "video" ? modelCapabilityConfigFor(config, config.model).video : undefined;
     const singleFrame = videoProfile?.modeLimits?.image_to_video?.maxImages === 1;
+    const videoOperations = videoProfile?.operations;
+    const supportsTextVideo = !videoOperations?.length || videoOperations.includes("text_to_video");
+    const supportsFrameVideo = !videoOperations?.length || videoOperations.includes("image_to_video");
+    const supportsAllVideo = !videoOperations?.length || videoOperations.includes("reference_to_video") || videoOperations.includes("audio_to_video");
+    const hasVisualReferences = inputReferences.some((item) => item.kind === "image" || item.kind === "video" || item.kind === "character");
+    const prevFrameCountRef = useRef(videoFrameOptions.length);
     const promptOptimizerProvider = useMemo(() => {
         if (!promptOptimizerEnabled || !promptOptimizerInstallation || !promptOptimizerPlugin.createPromptOptimizer) return null;
         return promptOptimizerPlugin.createPromptOptimizer(createPluginHostContext(promptOptimizerPlugin, promptOptimizerInstallation, globalConfig));
@@ -406,6 +412,26 @@ export function CanvasNodePromptPanel({
         onConfigChange(node.id, { layeredGeneration: undefined });
     }, [imageLayeringCapability, mode, node.id, node.metadata?.layeredGeneration?.enabled, onConfigChange]);
 
+    // 所选视频模型不支持当前模式（如仅支持图生视频却停留在“文生视频”）时自动切换，并在首次接入图片时自动绑定首帧。
+    useEffect(() => {
+        const previousCount = prevFrameCountRef.current;
+        prevFrameCountRef.current = videoFrameOptions.length;
+        if (mode !== "video" || !videoMode || usesProjectedVideoReferences(node)) return;
+        const preferredMode = preferredVideoReferenceMode(videoOperations, videoMode, hasMedia, videoFrameOptions.length > 0);
+        if (preferredMode !== videoMode) {
+            const operation = videoReferenceOperation(preferredMode, hasVisualReferences);
+            onConfigChange(node.id, {
+                videoReferenceMode: preferredMode,
+                videoEditOperation: operation,
+                ...(preferredMode === "frames" && !node.metadata?.videoStartFrameNodeId && videoFrameOptions[0]?.nodeId ? { videoStartFrameNodeId: videoFrameOptions[0].nodeId } : {}),
+            });
+            return;
+        }
+        if (previousCount === 0 && videoFrameOptions.length > 0 && videoMode === "frames" && !node.metadata?.videoStartFrameNodeId && !node.metadata?.videoEndFrameNodeId) {
+            onConfigChange(node.id, { videoStartFrameNodeId: videoFrameOptions[0].nodeId });
+        }
+    }, [hasMedia, hasVisualReferences, mode, node, onConfigChange, videoFrameOptions, videoMode, videoOperations]);
+
     const skillReferences = useMemo(() => resolvedMentionReferences.filter((item) => item.kind === "skill"), [resolvedMentionReferences]);
 
     const updatePrompt = (value: string) => {
@@ -447,8 +473,20 @@ export function CanvasNodePromptPanel({
     const changeModel = (model: string) => {
         if (model !== config.model) {
             const supportsLayering = Boolean(layeredGenerationCapability(config, model));
+            const nextVideoProfile = mode === "video" ? modelCapabilityConfigFor(config, model).video : undefined;
+            const nextVideoMode = mode === "video" && videoMode ? preferredVideoReferenceMode(nextVideoProfile?.operations, videoMode, hasMedia, videoFrameOptions.length > 0) : undefined;
+            const nextSingleFrame = nextVideoProfile?.modeLimits?.image_to_video?.maxImages === 1;
+            const modeChanged = Boolean(nextVideoMode && nextVideoMode !== videoMode);
             onConfigChange(node.id, {
                 model,
+                ...(modeChanged && nextVideoMode
+                    ? {
+                          videoReferenceMode: nextVideoMode,
+                          videoEditOperation: videoReferenceOperation(nextVideoMode, hasVisualReferences),
+                          videoStartFrameNodeId: nextVideoMode === "frames" ? node.metadata?.videoStartFrameNodeId || videoFrameOptions[0]?.nodeId : undefined,
+                          videoEndFrameNodeId: nextVideoMode === "frames" && !nextSingleFrame ? node.metadata?.videoEndFrameNodeId : undefined,
+                      }
+                    : {}),
                 ...(node.metadata?.layeredGeneration && !supportsLayering ? { layeredGeneration: undefined } : {}),
                 ...(node.metadata?.videoDraftStage ? { videoDraftStage: undefined, videoDraftSourceTaskId: undefined, videoDraftResolution: undefined, videoDraftError: undefined } : {}),
             });
@@ -555,9 +593,9 @@ export function CanvasNodePromptPanel({
                             value={videoMode}
                             disabled={Boolean(node.metadata?.locked) || isRunning}
                             options={[
-                                { value: "text", label: t("canvasC.videoPromptTools.textMode") },
-                                { value: "all", label: t("canvasC.videoPromptTools.allMode"), disabled: !hasMedia },
-                                { value: "frames", label: t(singleFrame ? "canvasC.videoPromptTools.startFrame" : "canvasC.videoPromptTools.frameMode"), disabled: !videoFrameOptions.length && videoMode !== "frames" },
+                                { value: "text", label: t("canvasC.videoPromptTools.textMode"), disabled: !supportsTextVideo },
+                                { value: "all", label: t("canvasC.videoPromptTools.allMode"), disabled: !hasMedia || !supportsAllVideo },
+                                { value: "frames", label: t(singleFrame ? "canvasC.videoPromptTools.startFrame" : "canvasC.videoPromptTools.frameMode"), disabled: (!videoFrameOptions.length && videoMode !== "frames") || !supportsFrameVideo },
                             ]}
                             onChange={changeVideoMode}
                         />

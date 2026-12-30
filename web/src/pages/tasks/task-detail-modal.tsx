@@ -316,7 +316,7 @@ function TaskResultGallery({ urls, taskType, title, onPreview }: { urls: string[
     );
 }
 
-function resultMediaUrls(value?: string) {
+export function resultMediaUrls(value?: string) {
     if (!value) return [];
     let parsed: unknown;
     try {
@@ -329,7 +329,7 @@ function resultMediaUrls(value?: string) {
         if (typeof item === "string") {
             const isInlineMedia = /^(data:image\/|data:video\/)/.test(item);
             const isMediaPath = /\.(png|jpe?g|webp|gif|avif|mp4|webm|mov)(?:$|\?)/i.test(item);
-            const isNamedMediaUrl = /^(https?:|blob:)/.test(item) && /(url|image|video|result|output|media)/i.test(key);
+            const isNamedMediaUrl = /^(https?:|blob:|\/api\/)/.test(item) && /(url|image|video|result|output|media)/i.test(key);
             if ((isInlineMedia || isMediaPath || isNamedMediaUrl) && !urls.includes(item)) urls.push(item);
             return;
         }
@@ -340,7 +340,7 @@ function resultMediaUrls(value?: string) {
     return urls.slice(0, 12);
 }
 
-function isVideoResult(value: string, taskType: string) {
+export function isVideoResult(value: string, taskType: string) {
     return value.startsWith("data:video/") || /\.(mp4|webm|mov)(?:$|\?)/i.test(value) || taskType.includes("video");
 }
 

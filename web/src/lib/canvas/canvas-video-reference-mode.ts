@@ -31,6 +31,29 @@ export function videoReferenceOperation(mode: CanvasVideoReferenceMode, hasVisua
     return hasVisual ? "reference_to_video" : "audio_to_video";
 }
 
+export function preferredVideoReferenceMode(operations: readonly string[] | undefined, currentMode: CanvasVideoReferenceMode, hasMedia: boolean, hasFrameImages: boolean): CanvasVideoReferenceMode {
+    if (!operations?.length) return currentMode;
+    const supportsText = operations.includes("text_to_video");
+    const supportsFrames = operations.includes("image_to_video");
+    const supportsAll = operations.includes("reference_to_video") || operations.includes("audio_to_video");
+    if (currentMode === "text" && !supportsText) {
+        if (hasMedia && !hasFrameImages && supportsAll) return "all";
+        if (supportsFrames) return "frames";
+        if (supportsAll) return "all";
+    }
+    if (currentMode === "frames" && !supportsFrames) {
+        if (hasMedia && supportsAll) return "all";
+        if (supportsText) return "text";
+        if (supportsAll) return "all";
+    }
+    if (currentMode === "all" && !supportsAll) {
+        if (supportsFrames && (hasFrameImages || !supportsText)) return "frames";
+        if (supportsText) return "text";
+        if (supportsFrames) return "frames";
+    }
+    return currentMode;
+}
+
 export function canvasVideoFrameIssue(metadata: CanvasNodeMetadata | undefined, imageIds: readonly string[]) {
     const start = metadata?.videoStartFrameNodeId;
     const end = metadata?.videoEndFrameNodeId;

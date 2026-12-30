@@ -108,8 +108,19 @@ export function ModelPicker({
     }, [config, options]);
     const optionGroups = open ? getOptionGroups() : [];
     const storedCurrent = value?.trim() || "";
-    // 参数档位会在选中模型后由调用方归一到其能力配置，不能因为旧模型留下的参数而禁止切换。
-    const selectionRequirements = requirements ? { ...requirements, videoSeconds: undefined, imageSize: undefined, options: undefined } : undefined;
+    // 参数档位会在选中模型后由调用方归一到其能力配置，不能因为旧模型留下的参数而禁止切换；
+    // 尚未添加任何参考素材时，也允许先切换到仅支持图生/参考视频的模型，再按提示补图。
+    const hasAttachedMedia = Boolean(requirements?.input && (requirements.input.imageCount || 0) + (requirements.input.characterCount || 0) + (requirements.input.videoCount || 0) + (requirements.input.audioCount || 0) > 0);
+    const explicitVideoOperation = Boolean(requirements?.videoOperation && !["text_to_video", "image_to_video", "audio_to_video", "reference_to_video"].includes(requirements.videoOperation));
+    const selectionRequirements = requirements
+        ? {
+              ...requirements,
+              videoSeconds: undefined,
+              imageSize: undefined,
+              options: undefined,
+              ...(capability === "video" && !hasAttachedMedia && !explicitVideoOperation ? { input: undefined, videoOperation: undefined } : {}),
+          }
+        : undefined;
     const resolvedCurrent = isDirectSystemModel(config, storedCurrent) ? storedCurrent : resolveCompatibleModel(config, storedCurrent, selectionRequirements) || storedCurrent;
     // 旧画布可能保存过已下架或前端历史内置模型；它们不能重新进入当前可选目录。
     const current = options.includes(resolvedCurrent) ? resolvedCurrent : "";

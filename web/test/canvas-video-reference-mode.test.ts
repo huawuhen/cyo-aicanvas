@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { buildNodeGenerationContext } from "@/components/canvas/canvas-node-generation";
 import { buildVideoGenerationMetadata } from "@/lib/canvas/canvas-project-generation";
-import { canvasVideoReferenceMode } from "@/lib/canvas/canvas-video-reference-mode";
+import { canvasVideoReferenceMode, preferredVideoReferenceMode } from "@/lib/canvas/canvas-video-reference-mode";
 import { prepareBackendGenerationTask } from "@/services/api/generation-task";
 import { createModelChannel, defaultConfig, encodeChannelModel } from "@/stores/use-config-store";
 import { CanvasNodeType, type CanvasNodeData, type CanvasNodeMetadata } from "@/types/canvas";
@@ -68,5 +68,13 @@ describe("画布视频提示词模式与实际任务", () => {
         const metadata: CanvasNodeMetadata = { videoStartFrameNodeId: "previous", videoEditOperation: "image_to_video", dramaRef: { kind: "segment", id: "segment", projectId: "drama" } };
         expect((await prepare(metadata, ["cast", "previous"], "参考 @图片1")).task).toMatchObject({ operation: "image_to_video", input: { referenceImages: [{ id: "cast" }, { id: "previous" }], metadata: { videoStartFrameNodeId: "previous" } } });
         expect((await prepare({ ...metadata, videoReferenceMode: "frames" }, ["cast", "previous"])).ids).toEqual(["previous"]);
+    });
+
+    test("仅支持图生/参考视频的模型在画布上自动切出文生视频模式", () => {
+        expect(preferredVideoReferenceMode(["image_to_video", "reference_to_video"], "text", false, false)).toBe("frames");
+        expect(preferredVideoReferenceMode(["image_to_video", "reference_to_video"], "text", true, false)).toBe("all");
+        expect(preferredVideoReferenceMode(["image_to_video", "reference_to_video"], "text", true, true)).toBe("frames");
+        expect(preferredVideoReferenceMode(["reference_to_video"], "text", false, false)).toBe("all");
+        expect(preferredVideoReferenceMode(["text_to_video", "image_to_video"], "text", false, false)).toBe("text");
     });
 });
