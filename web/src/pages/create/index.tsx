@@ -395,6 +395,7 @@ export default function CreatePage() {
         }
         return issues.length ? `${issues.join("；")}，请切换兼容模型或移除不支持的参考` : "";
     }, [attachments, imageProfile.references.maxImages, maxReferences, mode, selectedModel, videoReferenceLimits]);
+    const missingRefError = useMemo(() => missingReferenceInputError(generationConfig, selectedModel, mode, modelRequirements.input), [generationConfig, mode, modelRequirements.input, selectedModel]);
     const referenceImageSize = useMemo(() => {
         const imageAttachments = attachments.filter(isImageAttachment);
         if (imageAttachments.length !== 1) return undefined;
@@ -1876,7 +1877,7 @@ export default function CreatePage() {
         onReplaceReferenceFiles: replaceReferenceFromFiles,
         onOpenLibrary: openReferenceLibrary,
         onDropSlotFiles: handleDropSlotFiles,
-        referenceError: referenceCompatibilityError,
+        referenceError: referenceCompatibilityError || missingRefError,
         editingMessageActive: Boolean(editingMessageId),
         onCancelEdit: () => {
             setEditingMessageId(null);

@@ -26,6 +26,7 @@
 | `images[role=last_frame]` | media | `last_frame` | 尾帧工作流优先按 role 选择；旧无 role 请求才按 order 回退。 |
 | 普通参考图 | media[] | `ref_image_0` … `ref_image_8` | 过滤 `reference_image/subject_reference/style_reference/edit_source` 后按 order 编号。 |
 | `audios` / 参考音频 | media[] | `ref_audio_0` … `ref_audio_2` | 按 order 编号；仅音频相关 H3 工作流发送。 |
+| `providerOptions.autodl-comfyui.seed` | integer | `seed` | 可选随机种子整数；为空时不发送。 |
 
 ## 工作流分支
 
@@ -44,8 +45,8 @@
 | `minimax_h3_z0901` | 无 | 无 | 文生视频（高质量直出）。 |
 | `minimax_h3_z0902` | `ref_image_0…5` | 无 | 六图生视频（多图一致性创作）。 |
 | `minimax_h3_z0903` | `ref_image_0…5` | `ref_audio_0…2` | 六图三音频生视频（高质量音画融合）。 |
-| `minimax_h3_adl_int8` | `ref_image_0…8` | `ref_audio_0…2` | 官方 INT8 极速多图多音频生视频（`ref_image_0` 必填，480p/768p 横竖方）；`@图片1` 对应 `ref_image_0`。工作流字段见 [AutoDL 工作流规格](https://autodl.art/api/v1/comfyui/workflows/minimax_h3_adl_int8)。 |
-| `minimax_h3_adl_int8_1080p` | `ref_image_0…6` | `ref_audio_0…2` | 官方 INT8 极速 1080p 多图多音频生视频（`ref_image_0` 必填，最多 7 图 + 3 音，1080p 横竖）；`@图片1` 对应 `ref_image_0`。工作流字段见 [AutoDL 工作流规格](https://autodl.art/api/v1/comfyui/workflows/minimax_h3_adl_int8_1080p)。 |
+| `minimax_h3_adl_int8` | `ref_image_0…8` | `ref_audio_0…2` | 官方 INT8 极速多图多音频生视频（`ref_image_0` 必填，480p/768p 横竖方，可选 `seed`）；`@图片1` 对应 `ref_image_0`。工作流字段见 [AutoDL 工作流规格](https://autodl.art/api/v1/comfyui/workflows/minimax_h3_adl_int8)。 |
+| `minimax_h3_adl_int8_1080p` | `ref_image_0…6` | `ref_audio_0…2` | 官方 INT8 极速 1080p 多图多音频生视频（`ref_image_0` 必填，最多 7 图 + 3 音，1080p 横竖，可选 `seed`）；`@图片1` 对应 `ref_image_0`。工作流字段见 [AutoDL 工作流规格](https://autodl.art/api/v1/comfyui/workflows/minimax_h3_adl_int8_1080p)。 |
 | `minimax_h3_image_audio_to_video` | `ref_image_0` | `ref_audio_0` | 使用 `audio_duration`，不发送 `prompt/duration`。 |
 | `minimax_h3_image_audio_to_video_v2` / `_15s` | `ref_image_0…8` | `ref_audio_0…2` | 多图多音频。 |
 | 其他工作流 ID（清单 `*`） | `ref_image_0…8` | `ref_audio_0…2` | 通用透传：全部图片按 order 编号，不区分 role；参考数量由模型能力配置限制。分辨率默认预设 `480p竖/768p竖/960p竖/480p横/768p横/960p横`，默认 `768p竖`。 |
@@ -68,7 +69,7 @@
   "apiVersion": "yingce.plugin/v2",
   "id": "autodl-comfyui",
   "name": "AutoDL ComfyUI 视频与音频",
-  "version": "2.5.2",
+  "version": "2.5.3",
   "author": "影策社区",
   "description": "通过 AutoDL.Art ComfyUI 工作流 API 接入异步视频生成。",
   "permissions": [
@@ -152,6 +153,12 @@
             "type": "media[]",
             "mapping": "ref_audio_N",
             "description": "按 order 生成 ref_audio_N，最多取工作流支持的前三项。"
+          },
+          {
+            "name": "seed",
+            "type": "integer",
+            "mapping": "seed",
+            "description": "随机种子（可选整数，通过 providerOptions.autodl-comfyui.seed 传入，留空由上游随机生成）。"
           }
         ],
         "create": {
@@ -210,6 +217,25 @@
                   "$omitEmpty": {
                     "$lower": {
                       "$ref": "request.resolution"
+                    }
+                  }
+                },
+                "seed": {
+                  "$if": {
+                    "condition": {
+                      "$ne": [
+                        {
+                          "$omitEmpty": {
+                            "$ref": "request.providerOptions.autodl-comfyui.seed"
+                          }
+                        },
+                        null
+                      ]
+                    },
+                    "then": {
+                      "$toInt": {
+                        "$ref": "request.providerOptions.autodl-comfyui.seed"
+                      }
                     }
                   }
                 }
@@ -1212,6 +1238,12 @@
               "768p横",
               "768p(1:1)"
             ]
+          },
+          {
+            "name": "seed",
+            "type": "integer",
+            "mapping": "seed",
+            "description": "随机种子（可选整数，留空由上游随机生成）"
           }
         ],
         "defaults": {
@@ -1245,6 +1277,12 @@
               "1080p竖",
               "1080p横"
             ]
+          },
+          {
+            "name": "seed",
+            "type": "integer",
+            "mapping": "seed",
+            "description": "随机种子（可选整数，留空由上游随机生成）"
           }
         ],
         "defaults": {
